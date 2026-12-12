@@ -17,7 +17,9 @@ export type Command =
 	| { name: "page"; path: string }
 	| { name: "sites" };
 
-const totals: Section = { name: "totals", groupBy: null, limit: 1 };
+// An ungrouped selection returns one row at most, so its limit changes nothing but the server's behaviour:
+// with the --site OR filter, Cloudflare answered no rows at limit 1 and the totals at limit 2 and above.
+const totals: Section = { name: "totals", groupBy: null, limit: ALL_ROWS };
 
 export function sectionsFor(command: Command): Section[] {
 	switch (command.name) {
