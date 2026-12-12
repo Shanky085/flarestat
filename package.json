@@ -1,8 +1,17 @@
 {
 	"name": "flarestat",
 	"version": "0.0.0",
-	"private": true,
-	"description": "Read Cloudflare Web Analytics from the terminal",
+	"description": "A CLI built for agents to read your Cloudflare Web Analytics",
+	"keywords": [
+		"agent-skills",
+		"ai-agents",
+		"analytics",
+		"claude-code",
+		"cli",
+		"cloudflare",
+		"graphql",
+		"web-analytics"
+	],
 	"license": "MIT",
 	"repository": {
 		"type": "git",
