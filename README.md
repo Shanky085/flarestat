@@ -2,7 +2,7 @@
 
 # flarestat
 
-A CLI built for agents to read your [Cloudflare® Web Analytics](https://developers.cloudflare.com/web-analytics/). It answers with page views, visits, top paths, referrers, and countries, as one JSON document for an agent or a plain table for you.
+A CLI built for agents to read your [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/). It answers with page views, visits, top paths, referrers, and countries, as one JSON document for an agent or a plain table for you.
 
 flarestat is an unofficial tool. It is not made, endorsed, or supported by Cloudflare, Inc.
 
