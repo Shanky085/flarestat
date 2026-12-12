@@ -9,13 +9,13 @@ description: Read Cloudflare Web Analytics page views, visits, top paths, referr
 
 Always pass `--json`. Stdout is one JSON document. Each command accepts `--days N`, or `--from` and `--to` as `YYYY-MM-DD` in UTC. A date-only `--to` includes that day. `--site HOST` limits the data to one host and its subdomains.
 
-| Command                                   | Answers                                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------- |
-| `flarestat summary`                       | Totals, and the top 5 paths, referrers, and countries.                          |
-| `flarestat views --by day` or `--by week` | Page views per UTC day or Monday-based week, with zero days.                    |
-| `flarestat top <dimension> --limit N`     | Top `paths`, `referrers`, `countries`, `devices`, or `browsers`.                |
-| `flarestat page <path>`                   | Totals, days, referrers, and countries for one exact path, such as `/posts/x/`. |
-| `flarestat sites`                         | The hosts that send data.                                                       |
+| Command                                   | Answers                                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `flarestat summary`                       | Totals, and the top 5 paths, referrers, and countries.                                   |
+| `flarestat views --by day` or `--by week` | Page views per UTC day or Monday-based week, with zero days.                             |
+| `flarestat top <dimension> --limit N`     | Top `paths`, `referrers`, `countries`, `devices`, or `browsers`.                         |
+| `flarestat page <path>`                   | Totals, days, referrers, and countries for one exact path, such as `/blog/hello-world/`. |
+| `flarestat sites`                         | The hosts that send data.                                                                |
 
 Run each `flarestat` command on its own, with no `;`, `&&`, pipe, or `echo`. The JSON carries the result, so branch on `ok` and `error.code` first. The exit status matches it.
 

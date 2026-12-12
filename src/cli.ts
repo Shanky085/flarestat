@@ -67,7 +67,7 @@ const optionalHost = standard((value) => {
 	if (value === undefined) return undefined;
 	return typeof value === "string" && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(value)
 		? value.toLowerCase()
-		: new Error("expected a host name such as paulvall.dev");
+		: new Error("expected a host name such as example.com");
 });
 
 const dimensionNames = Object.keys(TOP_DIMENSIONS) as TopDimension[];
@@ -90,7 +90,7 @@ const period = standard((value) => {
 const pagePath = standard((value) =>
 	typeof value === "string" && value.startsWith("/")
 		? value
-		: new Error("expected a path that starts with /, such as /posts/josephus-problem/"),
+		: new Error("expected a path that starts with /, such as /blog/hello-world/"),
 );
 
 const shared = extend(
@@ -107,7 +107,7 @@ const shared = extend(
 	),
 	option(
 		name("site"),
-		description("Only this host and its subdomains, such as paulvall.dev. The default is the whole account."),
+		description("Only this host and its subdomains, such as example.com. The default is the whole account."),
 		schema(optionalHost),
 	),
 	toggle(name("bots"), description("Include bot traffic, which is excluded by default.")),
@@ -147,7 +147,7 @@ export const app = route(
 		description("Totals, views per day, and the top 10 referrers and countries for one path."),
 		argument(
 			name("path"),
-			description("The exact request path, including any trailing slash, such as /posts/josephus-problem/."),
+			description("The exact request path, including any trailing slash, such as /blog/hello-world/."),
 			schema(pagePath),
 		),
 		shared,

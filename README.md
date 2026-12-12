@@ -50,10 +50,10 @@ flarestat summary  2026-09-21T00:00:00Z to 2026-09-23T00:00:00Z UTC  site: all  
 
 580 page views, 70 visits    sampled, about 1 in 17 page views recorded
 
-paths                               views  visits    sampled, about 1 in 17 page views recorded
-/posts/we-need-time-to-assimilate/    520      40
-/                                      40      20
-/posts/josephus-problem/               20      10
+paths               views  visits    sampled, about 1 in 17 page views recorded
+/blog/hello-world/    520      40
+/                      40      20
+/pricing/              20      10
 ```
 
 ## Commands
@@ -70,22 +70,22 @@ The dimensions for `flarestat top` are `paths`, `referrers`, `countries`, `devic
 
 Every command accepts these options.
 
-| Option        | Meaning                                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `--days N`    | Look back N days from now. The default is 7.                                                                                             |
-| `--from DATE` | Start of the range.                                                                                                                      |
-| `--to DATE`   | End of the range. The default is now.                                                                                                    |
-| `--site HOST` | Only this host and its subdomains. `--site paulvall.dev` covers `paulvall.dev` and `www.paulvall.dev`. The default is the whole account. |
-| `--bots`      | Include bot traffic. Bots are excluded by default, as in the dashboard.                                                                  |
-| `--json`      | Print one JSON document on stdout and nothing on stderr.                                                                                 |
-| `--help`      | Print help for `flarestat` or for one command.                                                                                           |
+| Option        | Meaning                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `--days N`    | Look back N days from now. The default is 7.                                                                                          |
+| `--from DATE` | Start of the range.                                                                                                                   |
+| `--to DATE`   | End of the range. The default is now.                                                                                                 |
+| `--site HOST` | Only this host and its subdomains. `--site example.com` covers `example.com` and `www.example.com`. The default is the whole account. |
+| `--bots`      | Include bot traffic. Bots are excluded by default, as in the dashboard.                                                               |
+| `--json`      | Print one JSON document on stdout and nothing on stderr.                                                                              |
+| `--help`      | Print help for `flarestat` or for one command.                                                                                        |
 
 Examples:
 
 ```sh
 flarestat summary --from 2026-09-21 --to 2026-09-22
 flarestat top referrers --days 30
-flarestat page /posts/josephus-problem/ --from 2026-09-01
+flarestat page /blog/hello-world/ --from 2026-09-01
 flarestat views --by week --from 2026-09-14 --to 2026-09-27 --json
 ```
 
@@ -121,9 +121,7 @@ With `--json`, stdout holds exactly one JSON document on one line, and stderr is
 			"name": "paths",
 			"groupBy": "path",
 			"sampling": "sampled",
-			"rows": [
-				{ "key": "/posts/we-need-time-to-assimilate/", "views": 520, "visits": 40, "sampleInterval": 17.93103448275862 }
-			]
+			"rows": [{ "key": "/blog/hello-world/", "views": 520, "visits": 40, "sampleInterval": 17.93103448275862 }]
 		}
 	],
 	"warnings": [{ "code": "sampled", "message": "Numbers are estimates from a sample of recorded page views." }]
@@ -166,7 +164,7 @@ A failure looks like this:
 - Cloudflare keeps 184 days of history. A range that starts earlier fails with exit 4 before `flarestat` sends a request.
 - Most numbers are estimates. Cloudflare records every page view for about the last week and a sample of about 1 in 10 before that. The server picks the sample rate for each query, so the same days can come back exact in a narrow range and sampled in a wide one.
 - A coarse sample can return no rows for a range that has traffic. `flarestat` then prints the `no_rows` warning, not zero.
-- `flarestat page` matches the path exactly. `/posts/josephus-problem` and `/posts/josephus-problem/` are different paths. Run `flarestat top paths` to see the recorded paths.
+- `flarestat page` matches the path exactly. `/blog/hello-world` and `/blog/hello-world/` are different paths. Run `flarestat top paths` to see the recorded paths.
 - Cloudflare answers at most 93 days per request. `flarestat` splits a longer range into requests of 93 days or fewer and merges the results.
 - Each grouped section returns at most 10000 groups per 93 days. A dimension with more groups is cut off.
 
