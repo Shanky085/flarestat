@@ -198,3 +198,83 @@ test("--by month returns 2 and sends nothing", async () => {
 	assert.equal(out.status, 2);
 	assert.equal(calls.length, 0);
 });
+
+// The --json contract that agents parse. Each run must leave stderr empty and stdout as exactly one document.
+async function json(argv: string[], answer?: Parameters<typeof fake>[0], env: Record<string, string> = ENV) {
+	const out = await main([...argv, "--json"], env, fake(answer).fetchImpl, NOW);
+	assert.equal(out.stderr, "");
+	assert.match(out.stdout, /^[^\n]*\n$/);
+	return { status: out.status, doc: JSON.parse(out.stdout) };
+}
+
+const ENVELOPE = ["bots", "command", "ok", "path", "range", "sections", "site", "warnings"];
+const ROW_KEYS = ["key", "sampleInterval", "views", "visits"];
+const R = ["--from", "2026-09-21", "--to", "2026-09-22"];
+
+for (const argv of [["summary"], ["views"], ["top", "paths"], ["page", "/posts/we-need-time-to-assimilate/"], ["sites"]]) {
+	test(`${argv[0]} --json prints one document with the envelope keys and full rows`, async () => {
+		const { status, doc } = await json([...argv, ...R]);
+		assert.equal(status, 0);
+		assert.deepEqual(Object.keys(doc).sort(), ENVELOPE);
+		assert.equal(doc.ok, true);
+		assert.equal(doc.command, argv[0]);
+		assert.deepEqual(doc.range, { from: "2026-09-21T00:00:00.000Z", to: "2026-09-23T00:00:00.000Z" });
+		for (const section of doc.sections) {
+			assert.deepEqual(Object.keys(section).sort(), ["groupBy", "name", "rows", "sampling"]);
+			for (const r of section.rows) assert.deepEqual(Object.keys(r).sort(), ROW_KEYS);
+		}
+	});
+}
+
+test("summary --json carries the recorded totals, the sampling, and the sampled warning", async () => {
+	const { doc } = await json(["summary", ...R]);
+	assert.deepEqual(doc.sections[0], { name: "totals", groupBy: null, sampling: "sampled", rows: [{ key: null, views: 580, visits: 70, sampleInterval: 16.571428571428573 }] });
+	assert.equal(doc.site, null);
+	assert.equal(doc.path, null);
+	assert.equal(doc.bots, false);
+	assert.deepEqual(doc.warnings.map((w: { code: string }) => w.code), ["sampled"]);
+});
+
+test("a zero-filled day has a null interval in --json", async () => {
+	const { doc } = await json(["views", "--from", "2026-10-13", "--to", "2026-10-14"], [[row(10, 10, 10)], [row(10, 10, 10, "2026-10-13")]]);
+	assert.deepEqual(doc.sections[1].rows, [
+		{ key: "2026-10-13", views: 10, visits: 10, sampleInterval: 10 },
+		{ key: "2026-10-14", views: 0, visits: 0, sampleInterval: null },
+	]);
+});
+
+// The design table: the five failure codes and their exit statuses.
+const CONTRACT: Record<string, number> = { usage: 2, auth: 3, range_unreachable: 4, api: 1, network: 1 };
+
+for (const [name, argv, env, respond] of STATUSES) {
+	const code = name.split(",")[0]!;
+	test(`--json: ${name} gives ok false, error.code ${code}, and exit ${CONTRACT[code]}`, async () => {
+		const { status, doc } = await json(argv, respond, env);
+		assert.equal(doc.ok, false);
+		assert.equal(doc.error.code, code);
+		assert.equal(status, CONTRACT[code]);
+		assert.equal(typeof doc.error.message, "string");
+	});
+}
+
+test("top bogus --json returns 2 with error.code usage", async () => {
+	const { status, doc } = await json(["top", "bogus"]);
+	assert.equal(status, 2);
+	assert.deepEqual(doc.error.code, "usage");
+});
+
+test("an empty response gives ok true, sampling none, and a no_rows warning", async () => {
+	const { status, doc } = await json(["summary"], [[], [], [], []]);
+	assert.equal(status, 0);
+	assert.equal(doc.ok, true);
+	assert.equal(doc.sections[0].sampling, "none");
+	assert.ok(doc.warnings.some((w: { code: string }) => w.code === "no_rows"));
+});
+
+test("control characters in a recorded path never reach the terminal, in the table or in JSON", async () => {
+	const answer = [[row(10, 0, 1)], [row(10, 0, 1, "/\u001b[2J\u009b31m")], [], []];
+	const table = await main(["summary"], ENV, fake(answer).fetchImpl, NOW);
+	const doc = await main(["summary", "--json"], ENV, fake(answer).fetchImpl, NOW);
+	for (const out of [table.stdout, doc.stdout]) assert.doesNotMatch(out, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+	assert.equal(JSON.parse(doc.stdout).sections[1].rows[0].key, "/\u001b[2J\u009b31m");
+});

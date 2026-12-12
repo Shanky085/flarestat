@@ -6,7 +6,7 @@ import {
 } from "@bomb.sh/router";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { loadConfig, run, type Env } from "./cloudflare.ts";
-import { formatFailure, formatReport } from "./format.ts";
+import { formatFailure, formatReport, jsonFailure, jsonReport } from "./format.ts";
 import { ALL_ROWS, isFailure, parseRange, type Failure } from "./query.ts";
 import { byPeriod, emptyHint, PERIODS, sectionsFor, TOP_DIMENSIONS, type Command, type Period, type TopDimension } from "./report.ts";
 
@@ -69,6 +69,7 @@ const shared = extend(
 	option(name("to"), description("End date YYYY-MM-DD, which includes that whole day, or an ISO instant. The default is now."), schema(optionalText)),
 	option(name("site"), description("Only this host and its subdomains, such as paulvall.dev. The default is the whole account."), schema(optionalHost)),
 	toggle(name("bots"), description("Include bot traffic, which is excluded by default.")),
+	toggle(name("json"), description("Print one JSON document on stdout, for success and for failure, and nothing on stderr.")),
 );
 
 export const app = route(
@@ -101,28 +102,34 @@ export const app = route(
 
 export type Output = { status: number; stdout: string; stderr: string };
 
-const failed = (failure: Failure): Output => ({ status: EXIT_STATUS[failure.code], stdout: "", stderr: formatFailure(failure) });
+const failed = (failure: Failure, json: boolean): Output => json
+	? { status: EXIT_STATUS[failure.code], stdout: jsonFailure(failure), stderr: "" }
+	: { status: EXIT_STATUS[failure.code], stdout: "", stderr: formatFailure(failure) };
+
+// Arguments the router rejected have no model, so the format comes from argv. The last of --json and --no-json wins.
+const wantsJson = (argv: string[]) => argv.lastIndexOf("--json") > argv.lastIndexOf("--no-json");
 
 export async function main(argv: string[], env: Env, fetchImpl: typeof fetch, now: Date): Promise<Output> {
 	const result = parse(app, { argv });
 	if (!result.ok) {
 		// A bare cfwa asks for nothing, so it gets the help.
 		if (result.code === "method-not-allowed" && result.route === "/") return main(["--help"], env, fetchImpl, now);
-		return failed({ code: "usage", message: printErrors(result), hint: "Run cfwa --help to see the commands and options." });
+		return failed({ code: "usage", message: printErrors(result), hint: "Run cfwa --help to see the commands and options." }, wantsJson(argv));
 	}
 	if (result.method === "help") return { status: 0, stdout: `${printHelp(result)}\n`, stderr: "" };
 	if (result.method === "version") return { status: 0, stdout: `${printVersion(result)}\n`, stderr: "" };
 
 	const cmd = commandOf(result);
-	const { days, from, to, site, bots } = result.model;
+	const { days, from, to, site, bots, json } = result.model;
 	const range = parseRange({ days, from, to }, now);
-	if (isFailure(range)) return failed(range);
+	if (isFailure(range)) return failed(range, json);
 	const config = loadConfig(env);
-	if (isFailure(config)) return failed(config);
+	if (isFailure(config)) return failed(config, json);
 	const path = cmd.name === "page" ? cmd.path : null;
 	const report = await run({ range, site: site ?? null, path, bots, sections: sectionsFor(cmd) }, config, fetchImpl);
-	if (isFailure(report)) return failed(report);
+	if (isFailure(report)) return failed(report, json);
 	const shaped = cmd.name === "views" ? byPeriod(report, cmd.by) : report;
+	if (json) return { status: 0, stdout: jsonReport(cmd.name, shaped), stderr: "" };
 	const empty = shaped.sections[0]?.rows.length === 0;
 	return { status: 0, stdout: formatReport(cmd.name, shaped) + (empty ? `hint: ${emptyHint(cmd)}\n` : ""), stderr: "" };
 }

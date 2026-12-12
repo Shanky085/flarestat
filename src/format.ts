@@ -1,5 +1,10 @@
-// Renders a Report or a Failure as plain text for a person. No colour, no escape sequences.
+// Renders a Report or a Failure as plain text for a person or as one JSON document for an agent.
+// No colour, and no escape sequences, even when a path or an API message carries control characters.
 import type { Failure, Report, Row, SectionResult } from "./query.ts";
+
+const hex = (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+// C0 controls except the newline, DEL, and the C1 controls, which some terminals read as CSI.
+const printable = (text: string) => text.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, hex);
 
 const instant = (date: Date) => date.toISOString().replace(".000Z", "Z");
 
@@ -44,9 +49,30 @@ export function formatReport(command: string, report: Report): string {
 	}
 	if (report.warnings.length > 0) lines.push("");
 	for (const warning of report.warnings) lines.push(`warning: ${warning.message}`);
-	return `${lines.join("\n")}\n`;
+	return printable(`${lines.join("\n")}\n`);
 }
 
 export function formatFailure(failure: Failure): string {
-	return `error: ${failure.message}\n${failure.hint === undefined ? "" : `hint: ${failure.hint}\n`}`;
+	return printable(`error: ${failure.message}\n${failure.hint === undefined ? "" : `hint: ${failure.hint}\n`}`);
+}
+
+// JSON.stringify escapes C0 controls. Escaping the rest keeps the document valid and the terminal untouched.
+const document = (value: unknown) => `${printable(JSON.stringify(value))}\n`;
+
+export function jsonReport(command: string, report: Report): string {
+	const { query } = report;
+	return document({
+		ok: true,
+		command,
+		range: { from: query.range.from.toISOString(), to: query.range.to.toISOString() },
+		site: query.site,
+		path: query.path,
+		bots: query.bots,
+		sections: report.sections.map(({ name, groupBy, sampling, rows }) => ({ name, groupBy, sampling, rows })),
+		warnings: report.warnings,
+	});
+}
+
+export function jsonFailure(failure: Failure): string {
+	return document({ ok: false, error: failure });
 }
