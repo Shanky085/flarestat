@@ -8,7 +8,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { loadConfig, run, type Env } from "./cloudflare.ts";
 import { formatFailure, formatReport } from "./format.ts";
 import { ALL_ROWS, isFailure, parseRange, type Failure } from "./query.ts";
-import { emptyHint, sectionsFor, TOP_DIMENSIONS, type Command, type TopDimension } from "./report.ts";
+import { byPeriod, emptyHint, PERIODS, sectionsFor, TOP_DIMENSIONS, type Command, type Period, type TopDimension } from "./report.ts";
 
 // The exit statuses are a promise to scripts and agents. Success, including no rows, is 0.
 export const EXIT_STATUS: Record<Failure["code"], number> = {
@@ -55,6 +55,10 @@ const limit = standard((value) => {
 	const rows = Number(value);
 	return Number.isInteger(rows) && rows > 0 && rows <= ALL_ROWS ? rows : new Error(`expected a whole number from 1 to ${ALL_ROWS}`);
 });
+const period = standard((value) => {
+	if (value === undefined) return "day";
+	return PERIODS.includes(value as Period) ? value as Period : new Error(`expected one of ${PERIODS.join(", ")}`);
+});
 const pagePath = standard((value) => typeof value === "string" && value.startsWith("/")
 	? value
 	: new Error("expected a path that starts with /, such as /posts/josephus-problem/"));
@@ -73,6 +77,12 @@ export const app = route(
 		+ "from the environment, or from ~/.config/cf-web-analytics/.env."),
 	version("0.0.0"),
 	command(name("summary"), description("Totals, and the top 5 paths, referrers, and countries."), shared),
+	command(
+		name("views"),
+		description("Totals, and one row per UTC day or ISO week, including the days with no page views."),
+		option(name("by"), description("Group rows by day or week. Weeks start on Monday. The default is day."), schema(period)),
+		shared,
+	),
 	command(
 		name("top"),
 		description(`Totals, and the top values of one dimension: ${dimensionNames.join(", ")}.`),
@@ -112,8 +122,9 @@ export async function main(argv: string[], env: Env, fetchImpl: typeof fetch, no
 	const path = cmd.name === "page" ? cmd.path : null;
 	const report = await run({ range, site: site ?? null, path, bots, sections: sectionsFor(cmd) }, config, fetchImpl);
 	if (isFailure(report)) return failed(report);
-	const empty = report.sections[0]?.rows.length === 0;
-	return { status: 0, stdout: formatReport(cmd.name, report) + (empty ? `hint: ${emptyHint(cmd)}\n` : ""), stderr: "" };
+	const shaped = cmd.name === "views" ? byPeriod(report, cmd.by) : report;
+	const empty = shaped.sections[0]?.rows.length === 0;
+	return { status: 0, stdout: formatReport(cmd.name, shaped) + (empty ? `hint: ${emptyHint(cmd)}\n` : ""), stderr: "" };
 }
 
 type Executed = Extract<ReturnType<typeof parse<typeof app>>, { ok: true; method: "execute" }>;
@@ -121,6 +132,7 @@ type Executed = Extract<ReturnType<typeof parse<typeof app>>, { ok: true; method
 function commandOf(result: Executed): Command {
 	switch (result.route) {
 		case "/summary": return { name: "summary" };
+		case "/views": return { name: "views", by: result.model.by };
 		case "/top": return { name: "top", dimension: result.model.dimension, limit: result.model.limit };
 		case "/page": return { name: "page", path: result.model.path };
 		case "/sites": return { name: "sites" };

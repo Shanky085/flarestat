@@ -160,3 +160,41 @@ for (const argv of [["summary"], ["top", "paths"], ["page", "/"], ["sites"]]) {
 		assert.deepEqual(calls[0]!.filter.OR, [{ requestHost: "paulvall.dev" }, { requestHost_like: "%.paulvall.dev" }]);
 	});
 }
+
+// The rows of the date table, as [key, views, visits].
+const dateRows = (stdout: string) =>
+	[...stdout.matchAll(/^(\d{4}-\d{2}-\d{2})\s+(\d+)\s+(\d+)$/gm)].map((m) => [m[1], Number(m[2]), Number(m[3])]);
+
+test("views fills the days the API omitted with zeros, in date order", async () => {
+	const { fetchImpl } = fake([[row(20, 20, 10)], [row(10, 10, 10, "2026-10-13"), row(10, 10, 10, "2026-10-17")]]);
+	const out = await main(["views", "--from", "2026-10-13", "--to", "2026-10-17"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-10-13", 10, 10], ["2026-10-14", 0, 0], ["2026-10-15", 0, 0], ["2026-10-16", 0, 0], ["2026-10-17", 10, 10],
+	]);
+});
+
+test("--by week over 14 recorded days prints two weeks keyed by their Mondays", async () => {
+	// Monday 2026-09-14 to Sunday 2026-09-27: the first week sums to 230 and 80, the second to 770 and 100.
+	const days = Array.from({ length: 14 }, (_, i) => {
+		const key = new Date(Date.UTC(2026, 8, 14 + i)).toISOString().slice(0, 10);
+		return i < 7 ? row(i === 0 ? 50 : 30, i === 0 ? 20 : 10, 10, key) : row(i === 7 ? 180 : i === 8 ? 400 : 38, i === 7 ? 20 : i === 8 ? 50 : 6, 10, key);
+	});
+	const { fetchImpl } = fake([[row(1000, 180, 10)], days]);
+	const out = await main(["views", "--by", "week", "--from", "2026-09-14", "--to", "2026-09-27"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.deepEqual(dateRows(out.stdout), [["2026-09-14", 230, 80], ["2026-09-21", 770, 100]]);
+});
+
+test("a range that starts on a Wednesday puts its first days under the Monday before it", async () => {
+	const { fetchImpl } = fake([[row(30, 30, 10)], [row(10, 10, 10, "2026-09-16"), row(20, 20, 10, "2026-09-21")]]);
+	const out = await main(["views", "--by", "week", "--from", "2026-09-16", "--to", "2026-09-22"], ENV, fetchImpl, NOW);
+	assert.deepEqual(dateRows(out.stdout), [["2026-09-14", 10, 10], ["2026-09-21", 20, 20]]);
+});
+
+test("--by month returns 2 and sends nothing", async () => {
+	const { fetchImpl, calls } = fake();
+	const out = await main(["views", "--by", "month"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 2);
+	assert.equal(calls.length, 0);
+});

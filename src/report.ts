@@ -1,5 +1,5 @@
 // Each command is one base query plus a list of sections. A new command is a row here, not new query code.
-import { ALL_ROWS, type Dimension, type Section } from "./query.ts";
+import { ALL_ROWS, type Dimension, type Range, type Report, type Row, type Section } from "./query.ts";
 
 // The dimensions that `cfwa top` accepts, by the plural word a person types.
 export const TOP_DIMENSIONS = {
@@ -7,8 +7,12 @@ export const TOP_DIMENSIONS = {
 } as const satisfies Record<string, Dimension>;
 export type TopDimension = keyof typeof TOP_DIMENSIONS;
 
+export const PERIODS = ["day", "week"] as const;
+export type Period = (typeof PERIODS)[number];
+
 export type Command =
 	| { name: "summary" }
+	| { name: "views"; by: Period }
 	| { name: "top"; dimension: TopDimension; limit: number }
 	| { name: "page"; path: string }
 	| { name: "sites" };
@@ -24,6 +28,8 @@ export function sectionsFor(command: Command): Section[] {
 				{ name: "referrers", groupBy: "referrer", limit: 5 },
 				{ name: "countries", groupBy: "country", limit: 5 },
 			];
+		case "views":
+			return [totals, { name: command.by === "day" ? "days" : "weeks", groupBy: "date", limit: ALL_ROWS }];
 		case "top":
 			return [totals, { name: command.dimension, groupBy: TOP_DIMENSIONS[command.dimension], limit: command.limit }];
 		case "page":
@@ -49,4 +55,48 @@ export function emptyHint(command: Command): string {
 		default:
 			return "Check the range and --site. Run cfwa sites to see the hosts that send data.";
 	}
+}
+
+const DAY_MS = 86_400_000;
+const dayKey = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+// One row for every UTC day the range touches. The API omits days with no events; they come back as zeros
+// with a null interval, since nothing was recorded.
+export function fillDays(rows: Row[], range: Range): Row[] {
+	const byDay = new Map(rows.map((row) => [row.key, row]));
+	const filled: Row[] = [];
+	const last = Math.floor((range.to.getTime() - 1) / DAY_MS) * DAY_MS;
+	for (let day = Math.floor(range.from.getTime() / DAY_MS) * DAY_MS; day <= last; day += DAY_MS) {
+		const key = dayKey(day);
+		filled.push(byDay.get(key) ?? { key, views: 0, visits: 0, sampleInterval: null });
+	}
+	return filled;
+}
+
+// Groups filled days into weeks that start on Monday in UTC, keyed by the Monday's date. The interval is total
+// views over the recorded events, the same rule that merges chunks.
+export function toWeeks(days: Row[]): Row[] {
+	const weeks = new Map<string, { views: number; visits: number; recorded: number }>();
+	for (const day of days) {
+		const time = Date.parse(`${day.key}T00:00:00.000Z`);
+		const monday = dayKey(time - ((new Date(time).getUTCDay() + 6) % 7) * DAY_MS);
+		const week = weeks.get(monday) ?? { views: 0, visits: 0, recorded: 0 };
+		week.views += day.views;
+		week.visits += day.visits;
+		week.recorded += day.sampleInterval === null ? 0 : day.views / day.sampleInterval;
+		weeks.set(monday, week);
+	}
+	return [...weeks].map(([key, week]) => ({
+		key, views: week.views, visits: week.visits, sampleInterval: week.recorded === 0 ? null : week.views / week.recorded,
+	}));
+}
+
+// The views command's date section, with the omitted days filled and grouped by the period.
+export function byPeriod(report: Report, by: Period): Report {
+	const sections = report.sections.map((section) => {
+		if (section.groupBy !== "date") return section;
+		const days = fillDays(section.rows, report.query.range);
+		return { ...section, rows: by === "day" ? days : toWeeks(days) };
+	});
+	return { ...report, sections };
 }
