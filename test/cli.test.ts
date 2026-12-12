@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { main } from "../src/cli.ts";
+
+const NOW = new Date("2026-12-12T10:00:00.000Z");
+// An empty config home, so the operator's real file never leaks into a test.
+const ENV = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "cfwa-cli-")), CLOUDFLARE_API_TOKEN: "test-token", CLOUDFLARE_ACCOUNT_ID: "account-tag-under-test" };
+
+const row = (views: number, visits: number, sampleInterval: number, key?: string) =>
+	({ count: views, sum: { visits }, avg: { sampleInterval }, ...(key === undefined ? {} : { dimensions: { key } }) });
+
+// Rows recorded from the live API for 2026-09-21T00:00Z to 2026-09-23T00:00Z: totals, then the top 5 paths, referrers, and countries.
+const SEPTEMBER = [
+	[row(580, 70, 16.571428571428573)],
+	[row(520, 40, 17.93103448275862, "/posts/we-need-time-to-assimilate/"), row(40, 20, 10, "/"), row(20, 10, 10, "/posts/josephus-problem/")],
+	[row(510, 0, 17.586206896551722, "www.paulvall.dev"), row(40, 40, 10, ""), row(30, 30, 15, "go.bsky.app")],
+	[row(310, 20, 22.142857142857142, "MX"), row(120, 10, 15, "NZ"), row(60, 20, 10, "SG"), row(60, 10, 12, "US"), row(20, 0, 20, "MK")],
+];
+
+type Call = { filter: { datetime_geq: string; datetime_lt: string } };
+
+// A stand-in for Cloudflare: records each request and answers each aliased selection, in order, with the given rows.
+function fake(answer: unknown[][] | (() => Response) = SEPTEMBER) {
+	const calls: Call[] = [];
+	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body));
+		calls.push({ filter: body.variables.filter });
+		if (typeof answer === "function") return answer();
+		const aliases = [...String(body.query).matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)].map((m) => m[1]!);
+		return Response.json({ data: { viewer: { accounts: [Object.fromEntries(aliases.map((alias, i) => [alias, answer[i] ?? []]))] } } });
+	}) as typeof fetch;
+	return { fetchImpl, calls };
+}
+
+test("summary prints the recorded September totals, the path row, and the sampling, and returns 0", async () => {
+	const { fetchImpl, calls } = fake();
+	const out = await main(["summary", "--from", "2026-09-21", "--to", "2026-09-22"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.equal(out.stderr, "");
+	assert.equal(calls.length, 1);
+	assert.match(out.stdout, /580 page views, 70 visits/);
+	assert.match(out.stdout, /^\/posts\/we-need-time-to-assimilate\/\s+520\s+40$/m);
+	assert.match(out.stdout, /^www\.paulvall\.dev\s+510\s+0$/m);
+	assert.match(out.stdout, /^\(none\)\s+40\s+40$/m);
+	assert.match(out.stdout, /^MX\s+310\s+20$/m);
+	assert.match(out.stdout, /sampled, about 1 in 17 page views recorded/);
+});
+
+test("a date-only --to sends the next UTC midnight as datetime_lt", async () => {
+	const { fetchImpl, calls } = fake();
+	await main(["summary", "--from", "2026-09-21", "--to", "2026-09-22"], ENV, fetchImpl, NOW);
+	assert.equal(calls[0]!.filter.datetime_lt, "2026-09-23T00:00:00.000Z");
+});
+
+test("--days 3 starts 72 hours before now", async () => {
+	const { fetchImpl, calls } = fake();
+	const out = await main(["summary", "--days", "3"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.equal(calls[0]!.filter.datetime_geq, "2026-12-09T10:00:00.000Z");
+	assert.equal(calls[0]!.filter.datetime_lt, NOW.toISOString());
+});
+
+test("--days with --from returns 2 and sends nothing", async () => {
+	const { fetchImpl, calls } = fake();
+	const out = await main(["summary", "--days", "3", "--from", "2026-09-21"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 2);
+	assert.equal(calls.length, 0);
+});
+
+const STATUSES: Array<[string, string[], Record<string, string>, () => Response, number]> = [
+	["usage, a bad date", ["summary", "--from", "yesterday"], ENV, () => Response.json({}), 2],
+	["auth, no token anywhere", ["summary"], { XDG_CONFIG_HOME: ENV.XDG_CONFIG_HOME, CLOUDFLARE_ACCOUNT_ID: "a" }, () => Response.json({}), 3],
+	["auth, HTTP 401", ["summary"], ENV, () => Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }, { status: 401 }), 3],
+	["range_unreachable, a start older than 184 days", ["summary", "--from", "2026-03-01"], ENV, () => Response.json({}), 4],
+	["range_unreachable, a quota answer", ["summary"], ENV, () => Response.json({ data: null, errors: [{ message: "too old", extensions: { code: "quota" } }] }), 4],
+	["api, a body without data", ["summary"], ENV, () => Response.json({ errors: null }), 1],
+	["network, a thrown fetch", ["summary"], ENV, () => { throw new TypeError("fetch failed"); }, 1],
+];
+
+for (const [name, argv, env, respond, status] of STATUSES) {
+	test(`${name} returns ${status} with the message on stderr`, async () => {
+		const { fetchImpl } = fake(respond);
+		const out = await main(argv, env, fetchImpl, NOW);
+		assert.equal(out.status, status);
+		assert.equal(out.stdout, "");
+		assert.match(out.stderr, /^error: /);
+		assert.equal(out.stderr.includes("test-token"), false);
+	});
+}
+
+test("--help lists summary and no option named token", async () => {
+	const out = await main(["--help"], ENV, fake().fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.match(out.stdout, /^\s+summary\s/m);
+	assert.doesNotMatch(out.stdout, /--token/i);
+	const summaryHelp = await main(["summary", "--help"], ENV, fake().fetchImpl, NOW);
+	assert.match(summaryHelp.stdout, /--days/);
+	assert.doesNotMatch(summaryHelp.stdout, /token/i);
+});
+
+test("a bare call returns 0 with the same help", async () => {
+	const help = await main(["--help"], ENV, fake().fetchImpl, NOW);
+	const bare = await main([], ENV, fake().fetchImpl, NOW);
+	assert.equal(bare.status, 0);
+	assert.equal(bare.stdout, help.stdout);
+});
+
+test("an unknown command returns 2", async () => {
+	const { fetchImpl, calls } = fake();
+	const out = await main(["nope"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 2);
+	assert.equal(calls.length, 0);
+});

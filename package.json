@@ -12,7 +12,14 @@
     "check": "tsc --noEmit"
   },
   "devDependencies": {
+    "@standard-schema/spec": "^1.1.0",
     "@types/node": "^24.19.5",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@bomb.sh/router": "0.8.1"
+  },
+  "bin": {
+    "cfwa": "src/cli.ts"
   }
 }
