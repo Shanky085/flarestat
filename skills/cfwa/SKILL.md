@@ -17,7 +17,7 @@ Always pass `--json`. Stdout is one JSON document. Each command accepts `--days 
 | `cfwa page <path>` | Totals, days, referrers, and countries for one exact path, such as `/posts/x/`. |
 | `cfwa sites` | The hosts that send data. |
 
-Branch on the exit status first.
+Run each `cfwa` command on its own, with no `;`, `&&`, pipe, or `echo`. The JSON carries the result, so branch on `ok` and `error.code` first. The exit status matches it.
 
 | Exit | `error.code` | Meaning |
 | --- | --- | --- |
