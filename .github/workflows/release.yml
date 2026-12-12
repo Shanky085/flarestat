@@ -14,10 +14,16 @@ jobs:
     if: github.repository == 'dreyfus92/flarestat'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
       id-token: write
     steps:
+      # The release bot (a GitHub App) opens the release PR, so CI runs on it, and it owns the tags and GitHub Releases.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: bot
+        with:
+          client-id: ${{ secrets.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -32,6 +38,7 @@ jobs:
       # Merging that pull request publishes to npm through trusted publishing (OIDC), so no npm token is stored.
       - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
+          github-token: ${{ steps.bot.outputs.token }}
           publish-script: npm run release
-          commit-message: "chore: version packages"
-          pr-title: "chore: version packages"
+          commit-message: "[ci] release"
+          pr-title: "[ci] release"
