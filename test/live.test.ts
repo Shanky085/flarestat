@@ -114,3 +114,51 @@ test("live perf: a four-section report of 21 to 22 September is one request", { 
 	assert.ok(counts.every((n) => n === 1));
 	assert.ok(median <= 750, `median ${median.toFixed(0)} ms is over 750 ms`);
 });
+
+const AUG_NOV: [string, string] = ["2026-08-01T00:00:00Z", "2026-11-30T00:00:00Z"];
+
+test("live: 1 August to 30 November merges two requests into 2140 views", { skip: !live }, async (t) => {
+	const { fetchImpl, requests } = counted();
+	const result = report(await run(query(...AUG_NOV, [TOTALS, { name: "paths", groupBy: "path", limit: 3 }]), config(), fetchImpl));
+	const [totals, paths] = result.sections;
+	const row = totals!.rows[0]!;
+	t.diagnostic(`totals ${row.views} views, ${row.visits} visits, interval ${interval(row.sampleInterval)}, ${requests()} HTTP request(s)`);
+	t.diagnostic(`paths ${paths!.rows.map((r) => `${r.key} ${r.views}`).join(", ")}`);
+	assert.equal(row.views, 2140);
+	assert.equal(row.visits, 970);
+	assert.equal(interval(row.sampleInterval), "11.51");
+	assert.deepEqual(paths!.rows.map((r) => [r.key, r.views]), [
+		["/", 900], ["/posts/we-need-time-to-assimilate/", 670], ["/posts/josephus-problem/", 130],
+	]);
+	assert.equal(requests(), 2);
+});
+
+test("live: March 2026 is refused before any request", { skip: !live }, (t) => {
+	const { requests } = counted();
+	const result = parseRange({ from: "2026-03-01", to: "2026-03-10" }, new Date());
+	assert.ok(isFailure(result));
+	t.diagnostic(`failure ${result.code}: ${result.message} ${result.hint}; ${requests()} HTTP request(s)`);
+	assert.equal(result.code, "range_unreachable");
+	assert.match(result.message, /earliest reachable instant is \d{4}-\d{2}-\d{2}T/);
+	assert.equal(requests(), 0);
+});
+
+test("live perf: totals for 1 August to 30 November cost two requests", { skip: !live }, async (t) => {
+	const q = query(...AUG_NOV, [TOTALS]);
+	const cfg = config();
+	report(await run(q, cfg, fetch)); // warm-up
+	const times: number[] = [];
+	const counts: number[] = [];
+	for (let i = 0; i < 7; i++) {
+		const { fetchImpl, requests } = counted();
+		const start = performance.now();
+		report(await run(q, cfg, fetchImpl));
+		times.push(performance.now() - start);
+		counts.push(requests());
+	}
+	const sorted = times.toSorted((a, b) => a - b);
+	const median = sorted[3]!;
+	t.diagnostic(`requests per report ${counts.join(",")}; median ${median.toFixed(0)} ms, range ${sorted[0]!.toFixed(0)} to ${sorted[6]!.toFixed(0)} ms over 7 runs`);
+	assert.ok(counts.every((n) => n === 2));
+	assert.ok(median <= 1200, `median ${median.toFixed(0)} ms is over 1200 ms`);
+});

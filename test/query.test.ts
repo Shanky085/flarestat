@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFailure, parseRange, type Failure, type Range } from "../src/query.ts";
+import { run, type Config } from "../src/cloudflare.ts";
+import { isFailure, parseRange, type Failure, type Range, type Report, type Section } from "../src/query.ts";
 
 const NOW = new Date("2026-12-12T10:00:00.000Z");
 
@@ -49,4 +50,98 @@ test("a bad date, an instant without an offset, and an impossible day are usage 
 test("a range that ends before it starts is a usage failure", () => {
 	assert.equal(code(parseRange({ from: "2026-09-22", to: "2026-09-20" }, NOW)), "usage");
 	assert.equal(code(parseRange({ from: "2026-09-21T00:00:00Z", to: "2026-09-21T00:00:00Z" }, NOW)), "usage");
+});
+
+const DAY_MS = 86_400_000;
+const CONFIG: Config = { token: "test-token", accountTag: "account-tag-under-test" };
+const TOTALS: Section = { name: "totals", groupBy: null, limit: 1 };
+
+type Call = { filter: { datetime_geq: string; datetime_lt: string }; query: string };
+
+// A stand-in for Cloudflare that records each request and answers request n with answers[n],
+// one list of rows per aliased selection, in order.
+function fake(answers: unknown[][][] = []) {
+	const calls: Call[] = [];
+	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body));
+		calls.push({ filter: body.variables.filter, query: body.query });
+		const aliases = [...body.query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)].map((m: RegExpMatchArray) => m[1]!);
+		const perSection = answers[calls.length - 1] ?? [];
+		const account = Object.fromEntries(aliases.map((alias, i) => [alias, perSection[i] ?? []]));
+		return Response.json({ data: { viewer: { accounts: [account] } }, errors: null });
+	}) as typeof fetch;
+	return { fetchImpl, calls };
+}
+
+function rangeOf(result: Range | Failure): Range {
+	if (isFailure(result)) assert.fail(`expected a range, got ${JSON.stringify(result)}`);
+	return result;
+}
+
+function report(result: Report | Failure): Report {
+	if (isFailure(result)) assert.fail(`expected a report, got ${JSON.stringify(result)}`);
+	return result;
+}
+
+const daysBefore = (days: number) => new Date(NOW.getTime() - days * DAY_MS).toISOString();
+const row = (views: number, sampleInterval: number, key?: string) =>
+	key === undefined
+		? { count: views, sum: { visits: 0 }, avg: { sampleInterval } }
+		: { count: views, sum: { visits: 0 }, avg: { sampleInterval }, dimensions: { key } };
+
+for (const [days, requests] of [[93, 1], [94, 2], [184, 2]] as const) {
+	test(`a range of ${days} days sends ${requests} request(s) that cover it with no gap and no overlap`, async () => {
+		const range = rangeOf(parseRange({ from: daysBefore(days) }, NOW));
+		const { fetchImpl, calls } = fake();
+		report(await run({ range, site: null, path: null, bots: false, sections: [TOTALS] }, CONFIG, fetchImpl));
+		assert.equal(calls.length, requests);
+		assert.equal(calls[0]!.filter.datetime_geq, daysBefore(days));
+		assert.equal(calls.at(-1)!.filter.datetime_lt, NOW.toISOString());
+		for (const [i, call] of calls.entries()) {
+			const width = Date.parse(call.filter.datetime_lt) - Date.parse(call.filter.datetime_geq);
+			assert.ok(width > 0 && width <= 93 * DAY_MS, `chunk ${i} is ${width / DAY_MS} days`);
+			if (i > 0) assert.equal(call.filter.datetime_geq, calls[i - 1]!.filter.datetime_lt);
+		}
+	});
+}
+
+test("a start 185 days before now fails with range_unreachable before any request", () => {
+	const { calls } = fake();
+	const result = parseRange({ from: daysBefore(185) }, NOW);
+	assert.equal(code(result), "range_unreachable");
+	assert.match((result as Failure).message, /2026-06-11T10:00:00\.000Z/);
+	assert.match((result as Failure).hint ?? "", /2026-06-12/);
+	assert.equal(calls.length, 0);
+});
+
+test("an end one day after now sends datetime_lt equal to now", async () => {
+	const tomorrow = new Date(NOW.getTime() + DAY_MS).toISOString();
+	const range = rangeOf(parseRange({ from: "2026-12-10", to: tomorrow }, NOW));
+	const { fetchImpl, calls } = fake();
+	report(await run({ range, site: null, path: null, bots: false, sections: [TOTALS] }, CONFIG, fetchImpl));
+	assert.equal(calls[0]!.filter.datetime_lt, NOW.toISOString());
+});
+
+test("two chunk answers of 1300 views at 12.745 and 210 at 10 merge to 1510 views at 12.276", async () => {
+	const range = rangeOf(parseRange({ from: daysBefore(121) }, NOW));
+	const { fetchImpl } = fake([[[row(1300, 12.745)]], [[row(210, 10)]]]);
+	const result = report(await run({ range, site: null, path: null, bots: false, sections: [TOTALS] }, CONFIG, fetchImpl));
+	const totals = result.sections[0]!.rows;
+	assert.equal(totals.length, 1);
+	assert.equal(totals[0]!.views, 1510);
+	assert.equal(totals[0]!.sampleInterval!.toFixed(3), "12.276");
+	assert.equal(result.sections[0]!.sampling, "sampled");
+});
+
+test("grouped rows merge by key, rank again, and keep the section limit", async () => {
+	const range = rangeOf(parseRange({ from: daysBefore(121) }, NOW));
+	const paths: Section = { name: "paths", groupBy: "path", limit: 2 };
+	const { fetchImpl } = fake([
+		[[row(90, 1)], [row(50, 1, "/a"), row(40, 1, "/b")]],
+		[[row(75, 1)], [row(45, 1, "/c"), row(30, 1, "/b")]],
+	]);
+	const result = report(await run({ range, site: null, path: null, bots: false, sections: [TOTALS, paths] }, CONFIG, fetchImpl));
+	assert.deepEqual(result.sections[1]!.rows.map((r) => [r.key, r.views]), [["/b", 70], ["/a", 50]]);
+	assert.equal(result.sections[0]!.rows[0]!.views, 165);
+	assert.equal(result.sections[0]!.sampling, "exact");
 });

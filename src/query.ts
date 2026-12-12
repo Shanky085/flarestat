@@ -8,6 +8,9 @@ export const DIMENSIONS = {
 export type Dimension = keyof typeof DIMENSIONS;
 
 export const MAX_CHUNK_DAYS = 93;
+export const MAX_AGE_DAYS = 184;
+// With more than one chunk, a grouped section asks for every row so the merge can rank across chunks.
+export const ALL_ROWS = 10_000;
 export const DEFAULT_DAYS = 7;
 const DAY_MS = 86_400_000;
 
@@ -67,23 +70,36 @@ export function parseRange(input: RangeInput, now: Date): Range | Failure {
 	if (input.days !== undefined && (input.from !== undefined || input.to !== undefined)) {
 		return { code: "usage", message: "--days cannot be combined with --from or --to." };
 	}
-	const to = input.to === undefined ? now : parseInstant(input.to, "--to");
-	if (isFailure(to)) return to;
+	const requestedTo = input.to === undefined ? now : parseInstant(input.to, "--to");
+	if (isFailure(requestedTo)) return requestedTo;
 	const from = input.from === undefined
-		? new Date(to.getTime() - (input.days ?? DEFAULT_DAYS) * DAY_MS)
+		? new Date(requestedTo.getTime() - (input.days ?? DEFAULT_DAYS) * DAY_MS)
 		: parseInstant(input.from, "--from");
 	if (isFailure(from)) return from;
+	const to = new Date(Math.min(requestedTo.getTime(), now.getTime()));
 	if (from.getTime() >= to.getTime()) {
 		return { code: "usage", message: `The range ends before it starts: ${from.toISOString()} to ${to.toISOString()}.` };
+	}
+	const earliest = new Date(now.getTime() - MAX_AGE_DAYS * DAY_MS);
+	if (from.getTime() < earliest.getTime()) {
+		const firstFullDay = new Date(Math.ceil(earliest.getTime() / DAY_MS) * DAY_MS);
+		return {
+			code: "range_unreachable",
+			message: `Cloudflare keeps ${MAX_AGE_DAYS} days. The earliest reachable instant is ${earliest.toISOString()}.`,
+			hint: `Use a --from on or after ${firstFullDay.toISOString().slice(0, 10)}.`,
+		};
 	}
 	return { from, to } as Range;
 }
 
-export function splitRange(range: Range): Chunk[] | Failure {
-	if (range.to.getTime() - range.from.getTime() > MAX_CHUNK_DAYS * DAY_MS) {
-		return { code: "range_unreachable", message: `One request covers at most ${MAX_CHUNK_DAYS} days.` };
+// Consecutive chunks of at most MAX_CHUNK_DAYS that cover the range with no gap and no overlap.
+export function splitRange(range: Range): Chunk[] {
+	const chunks: Chunk[] = [];
+	for (let from = range.from.getTime(); from < range.to.getTime(); from += MAX_CHUNK_DAYS * DAY_MS) {
+		const to = Math.min(from + MAX_CHUNK_DAYS * DAY_MS, range.to.getTime());
+		chunks.push({ from: new Date(from), to: new Date(to) } as Chunk);
 	}
-	return [{ from: range.from, to: range.to } as Chunk];
+	return chunks;
 }
 
 type Filter = {
@@ -99,13 +115,14 @@ export type GraphQLRequest = { query: string; variables: { accountTag: string; f
 export const alias = (i: number) => `s${i}`;
 
 // User text travels only in variables. The document holds dimension names from DIMENSIONS and integers.
-export function compile(query: Query, chunk: Chunk, accountTag: string): GraphQLRequest {
+export function compile(query: Query, chunk: Chunk, accountTag: string, allRows = false): GraphQLRequest {
 	const selections = query.sections.map((section, i) => {
+		const limit = allRows && section.groupBy !== null ? ALL_ROWS : section.limit;
 		if (section.groupBy === null) {
-			return `${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${section.limit}, filter: $filter) { count sum { visits } avg { sampleInterval } }`;
+			return `${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${limit}, filter: $filter) { count sum { visits } avg { sampleInterval } }`;
 		}
 		const order = section.groupBy === "date" ? "date_ASC" : "count_DESC";
-		return `${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${section.limit}, filter: $filter, orderBy: [${order}]) `
+		return `${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${limit}, filter: $filter, orderBy: [${order}]) `
 			+ `{ count sum { visits } avg { sampleInterval } dimensions { key: ${DIMENSIONS[section.groupBy]} } }`;
 	});
 	const filter: Filter = { datetime_geq: chunk.from.toISOString(), datetime_lt: chunk.to.toISOString() };
@@ -117,6 +134,29 @@ export function compile(query: Query, chunk: Chunk, accountTag: string): GraphQL
 			+ `{ viewer { accounts(filter: { accountTag: $accountTag }) { ${selections.join(" ")} } } }`,
 		variables: { accountTag, filter },
 	};
+}
+
+// Sums views and visits by key across chunks. The interval is total views over the sum of views / interval,
+// the number of recorded events, so it matches what one query over the whole range reports.
+export function mergeChunks(results: Row[][][], sections: Section[]): Row[][] {
+	if (results.length === 1) return results[0]!;
+	return sections.map((section, i) => {
+		const byKey = new Map<string | null, { views: number; visits: number; recorded: number }>();
+		for (const row of results.flatMap((chunk) => chunk[i] ?? [])) {
+			const sum = byKey.get(row.key) ?? { views: 0, visits: 0, recorded: 0 };
+			sum.views += row.views;
+			sum.visits += row.visits;
+			sum.recorded += row.views / (row.sampleInterval ?? 1);
+			byKey.set(row.key, sum);
+		}
+		const rows: Row[] = [...byKey].map(([key, sum]) => ({
+			key, views: sum.views, visits: sum.visits, sampleInterval: sum.recorded === 0 ? 1 : sum.views / sum.recorded,
+		}));
+		rows.sort(section.groupBy === "date"
+			? (a, b) => String(a.key).localeCompare(String(b.key))
+			: (a, b) => b.views - a.views || String(a.key).localeCompare(String(b.key)));
+		return rows.slice(0, section.limit);
+	});
 }
 
 function samplingOf(rows: Row[]): Sampling {

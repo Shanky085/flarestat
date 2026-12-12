@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 import {
-	alias, compile, isFailure, splitRange, toSectionResults, warningsFor,
+	alias, compile, isFailure, mergeChunks, splitRange, toSectionResults, warningsFor,
 	type Failure, type GraphQLRequest, type Query, type Report, type Row, type Section,
 } from "./query.ts";
 
@@ -41,13 +41,16 @@ function missing(name: string, file: string): Failure {
 	return { code: "auth", message: `${name} is not set.`, hint: `Set it in the environment or in ${file}.` };
 }
 
+// One request per chunk, in sequence, then one merged report.
 export async function run(query: Query, config: Config, fetchImpl: typeof fetch = fetch): Promise<Report | Failure> {
 	const chunks = splitRange(query.range);
-	if (isFailure(chunks)) return chunks;
-	const [chunk] = chunks;
-	const rows = await send(compile(query, chunk!, config.accountTag), query.sections, config.token, fetchImpl);
-	if (isFailure(rows)) return rows;
-	const sections = toSectionResults(query.sections, rows);
+	const results: Row[][][] = [];
+	for (const chunk of chunks) {
+		const rows = await send(compile(query, chunk, config.accountTag, chunks.length > 1), query.sections, config.token, fetchImpl);
+		if (isFailure(rows)) return rows;
+		results.push(rows);
+	}
+	const sections = toSectionResults(query.sections, mergeChunks(results, query.sections));
 	return { query, sections, warnings: warningsFor(sections) };
 }
 
