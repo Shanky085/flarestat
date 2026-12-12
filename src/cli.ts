@@ -2,13 +2,13 @@
 // The cfwa entry point: argv in, text and an exit status out.
 import process from "node:process";
 import {
-	command, description, extend, name, option, parse, printErrors, printHelp, printVersion, route, schema, toggle, version,
+	argument, command, description, extend, name, option, parse, printErrors, printHelp, printVersion, route, schema, toggle, version,
 } from "@bomb.sh/router";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { loadConfig, run, type Env } from "./cloudflare.ts";
 import { formatFailure, formatReport } from "./format.ts";
-import { isFailure, parseRange, type Failure } from "./query.ts";
-import { SECTIONS, type CommandName } from "./report.ts";
+import { ALL_ROWS, isFailure, parseRange, type Failure } from "./query.ts";
+import { emptyHint, sectionsFor, TOP_DIMENSIONS, type Command, type TopDimension } from "./report.ts";
 
 // The exit statuses are a promise to scripts and agents. Success, including no rows, is 0.
 export const EXIT_STATUS: Record<Failure["code"], number> = {
@@ -46,6 +46,19 @@ const optionalHost = standard((value) => {
 		: new Error("expected a host name such as paulvall.dev");
 });
 
+const dimensionNames = Object.keys(TOP_DIMENSIONS) as TopDimension[];
+const dimension = standard((value) => dimensionNames.includes(value as TopDimension)
+	? value as TopDimension
+	: new Error(`expected one of ${dimensionNames.join(", ")}`));
+const limit = standard((value) => {
+	if (value === undefined) return 10;
+	const rows = Number(value);
+	return Number.isInteger(rows) && rows > 0 && rows <= ALL_ROWS ? rows : new Error(`expected a whole number from 1 to ${ALL_ROWS}`);
+});
+const pagePath = standard((value) => typeof value === "string" && value.startsWith("/")
+	? value
+	: new Error("expected a path that starts with /, such as /posts/josephus-problem/"));
+
 const shared = extend(
 	option(name("days"), description("Look back N days from now. The default is 7."), schema(optionalDays)),
 	option(name("from"), description("Start date YYYY-MM-DD, or an ISO instant with an offset. Dates are UTC."), schema(optionalText)),
@@ -60,6 +73,20 @@ export const app = route(
 		+ "from the environment, or from ~/.config/cf-web-analytics/.env."),
 	version("0.0.0"),
 	command(name("summary"), description("Totals, and the top 5 paths, referrers, and countries."), shared),
+	command(
+		name("top"),
+		description(`Totals, and the top values of one dimension: ${dimensionNames.join(", ")}.`),
+		argument(name("dimension"), description(`One of ${dimensionNames.join(", ")}.`), schema(dimension)),
+		option(name("limit"), description("Show at most N rows. The default is 10."), schema(limit)),
+		shared,
+	),
+	command(
+		name("page"),
+		description("Totals, views per day, and the top 10 referrers and countries for one path."),
+		argument(name("path"), description("The exact request path, including any trailing slash, such as /posts/josephus-problem/."), schema(pagePath)),
+		shared,
+	),
+	command(name("sites"), description("Totals, and the top 50 hosts that send data."), shared),
 );
 
 export type Output = { status: number; stdout: string; stderr: string };
@@ -76,15 +103,28 @@ export async function main(argv: string[], env: Env, fetchImpl: typeof fetch, no
 	if (result.method === "help") return { status: 0, stdout: `${printHelp(result)}\n`, stderr: "" };
 	if (result.method === "version") return { status: 0, stdout: `${printVersion(result)}\n`, stderr: "" };
 
-	const commandName: CommandName = "summary";
+	const cmd = commandOf(result);
 	const { days, from, to, site, bots } = result.model;
 	const range = parseRange({ days, from, to }, now);
 	if (isFailure(range)) return failed(range);
 	const config = loadConfig(env);
 	if (isFailure(config)) return failed(config);
-	const report = await run({ range, site: site ?? null, path: null, bots, sections: SECTIONS[commandName] }, config, fetchImpl);
+	const path = cmd.name === "page" ? cmd.path : null;
+	const report = await run({ range, site: site ?? null, path, bots, sections: sectionsFor(cmd) }, config, fetchImpl);
 	if (isFailure(report)) return failed(report);
-	return { status: 0, stdout: formatReport(commandName, report), stderr: "" };
+	const empty = report.sections[0]?.rows.length === 0;
+	return { status: 0, stdout: formatReport(cmd.name, report) + (empty ? `hint: ${emptyHint(cmd)}\n` : ""), stderr: "" };
+}
+
+type Executed = Extract<ReturnType<typeof parse<typeof app>>, { ok: true; method: "execute" }>;
+
+function commandOf(result: Executed): Command {
+	switch (result.route) {
+		case "/summary": return { name: "summary" };
+		case "/top": return { name: "top", dimension: result.model.dimension, limit: result.model.limit };
+		case "/page": return { name: "page", path: result.model.path };
+		case "/sites": return { name: "sites" };
+	}
 }
 
 if (import.meta.main) {

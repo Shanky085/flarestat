@@ -20,7 +20,7 @@ const SEPTEMBER = [
 	[row(310, 20, 22.142857142857142, "MX"), row(120, 10, 15, "NZ"), row(60, 20, 10, "SG"), row(60, 10, 12, "US"), row(20, 0, 20, "MK")],
 ];
 
-type Call = { filter: { datetime_geq: string; datetime_lt: string } };
+type Call = { filter: { datetime_geq: string; datetime_lt: string; requestPath?: string; OR?: unknown } };
 
 // A stand-in for Cloudflare: records each request and answers each aliased selection, in order, with the given rows.
 function fake(answer: unknown[][] | (() => Response) = SEPTEMBER) {
@@ -114,3 +114,49 @@ test("an unknown command returns 2", async () => {
 	assert.equal(out.status, 2);
 	assert.equal(calls.length, 0);
 });
+
+const [TOTALS, PATHS, REFERRERS, COUNTRIES] = SEPTEMBER as [unknown[], unknown[], unknown[], unknown[]];
+
+test("top referrers --limit 3 sends one request and prints the three recorded rows in order", async () => {
+	const { fetchImpl, calls } = fake([TOTALS, REFERRERS]);
+	const out = await main(["top", "referrers", "--limit", "3", "--from", "2026-09-21", "--to", "2026-09-22"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.equal(calls.length, 1);
+	const rows = out.stdout.split("\n").filter((line) => /^(www\.paulvall\.dev|\(none\)|go\.bsky\.app)\s/.test(line));
+	assert.deepEqual(rows.map((line) => line.split(/\s+/).slice(0, 2)), [["www.paulvall.dev", "510"], ["(none)", "40"], ["go.bsky.app", "30"]]);
+});
+
+test("page /x sends requestPath /x, and page x returns 2 and sends nothing", async () => {
+	const { fetchImpl, calls } = fake([TOTALS, [], REFERRERS, COUNTRIES]);
+	const out = await main(["page", "/x"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.equal(calls[0]!.filter.requestPath, "/x");
+	const bad = await main(["page", "x"], ENV, fetchImpl, NOW);
+	assert.equal(bad.status, 2);
+	assert.equal(calls.length, 1);
+});
+
+test("top bogus returns 2 and stderr lists the five dimensions", async () => {
+	const { fetchImpl, calls } = fake();
+	const out = await main(["top", "bogus"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 2);
+	assert.equal(calls.length, 0);
+	for (const dimension of ["paths", "referrers", "countries", "devices", "browsers"]) assert.match(out.stderr, new RegExp(dimension));
+});
+
+test("page with an empty response returns 0 and ends with the exact-path hint", async () => {
+	const { fetchImpl } = fake([[], [], [], []]);
+	const out = await main(["page", "/posts/we-need-time-to-assimilate"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.match(out.stdout, /hint: .*must match exactly, including a trailing slash.*cfwa top paths/);
+	assert.match(out.stdout, /hint: .*\n$/);
+});
+
+for (const argv of [["summary"], ["top", "paths"], ["page", "/"], ["sites"]]) {
+	test(`--site paulvall.dev on ${argv[0]} sends the host OR filter`, async () => {
+		const { fetchImpl, calls } = fake();
+		const out = await main([...argv, "--site", "paulvall.dev"], ENV, fetchImpl, NOW);
+		assert.equal(out.status, 0);
+		assert.deepEqual(calls[0]!.filter.OR, [{ requestHost: "paulvall.dev" }, { requestHost_like: "%.paulvall.dev" }]);
+	});
+}
