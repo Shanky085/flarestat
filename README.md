@@ -1,34 +1,59 @@
-![flarestat: page views from the terminal, for you and your agents](./.github/assets/banner.svg)
+![flarestat: weekly page views in the terminal, for you and your agents](./.github/assets/banner.svg)
 
 # flarestat
 
-`flarestat` reads page views and visits for a Cloudflare Web Analytics site from the GraphQL Analytics API. It prints a plain table for a person and one JSON document for a coding agent. It labels every number as exact or sampled, and it refuses a range that Cloudflare no longer holds instead of printing zero.
+A CLI built for agents to read your [Cloudflare® Web Analytics](https://developers.cloudflare.com/web-analytics/). It answers with page views, visits, top paths, referrers, and countries, as one JSON document for an agent or a plain table for you.
+
+flarestat is an unofficial tool. It is not made, endorsed, or supported by Cloudflare, Inc.
+
+## Why
+
+Wrangler has no analytics commands. Cloudflare's `cf sql` reaches about the last 8 days, has no visits column, and returns 0 for a range it no longer holds. flarestat reads the GraphQL Analytics API instead:
+
+- It reaches the full 184 days that Cloudflare keeps, and splits a long range into requests of 93 days or fewer for you.
+- It reports visits as well as page views.
+- It labels every number as exact or sampled.
+- It fails with exit status 4 for a range that Cloudflare no longer holds. It never prints a silent 0.
 
 ## Install
 
-`flarestat` needs Node 24 or later. Node runs the TypeScript sources directly, so there is no build step. Run these commands in a clone of this repository:
+flarestat needs Node 24 or later.
 
 ```sh
-npm install
-npm link
+npm install --global flarestat
 ```
 
-`npm link` puts the `flarestat` command on your `PATH`. It links to the clone, so a `git pull` updates the command.
-
-## Configuration
-
-`flarestat` reads two environment variables.
-
-| Variable                | Value                                                          |
-| ----------------------- | -------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | An API token with the Account Analytics: Read permission.      |
-| `CLOUDFLARE_ACCOUNT_ID` | The 32-character account id from the Cloudflare dashboard URL. |
-
-When a variable is missing from the environment, `flarestat` reads it from `${XDG_CONFIG_HOME:-~/.config}/flarestat/.env`. A variable in the environment wins over the file. Keep the file at mode 600. The token is never a command-line option, so it stays out of shell history and the process list.
+An agent can also run it without an install:
 
 ```sh
-CLOUDFLARE_API_TOKEN=<token>
-CLOUDFLARE_ACCOUNT_ID=<account id>
+npx flarestat summary --json
+```
+
+## Set up a token
+
+1. In the Cloudflare dashboard, [create an API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) with one permission: **Account** > **Account Analytics** > **Read**.
+2. Copy your [account ID](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/).
+3. Create `~/.config/flarestat/.env` in your editor with these two lines, then make it readable only by you with `chmod 600 ~/.config/flarestat/.env`:
+
+   ```sh
+   CLOUDFLARE_API_TOKEN=<token>
+   CLOUDFLARE_ACCOUNT_ID=<account id>
+   ```
+
+flarestat reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the environment first, and from `${XDG_CONFIG_HOME:-~/.config}/flarestat/.env` when a variable is missing. The token is never a command-line option, so it stays out of your shell history and the process list. An agent never needs to see it.
+
+## Example
+
+```console
+$ flarestat summary --from 2026-09-21 --to 2026-09-22
+flarestat summary  2026-09-21T00:00:00Z to 2026-09-23T00:00:00Z UTC  site: all  bots: excluded
+
+580 page views, 70 visits    sampled, about 1 in 17 page views recorded
+
+paths                               views  visits    sampled, about 1 in 17 page views recorded
+/posts/we-need-time-to-assimilate/    520      40
+/                                      40      20
+/posts/josephus-problem/               20      10
 ```
 
 ## Commands
@@ -145,16 +170,40 @@ A failure looks like this:
 - Cloudflare answers at most 93 days per request. `flarestat` splits a longer range into requests of 93 days or fewer and merges the results.
 - Each grouped section returns at most 10000 groups per 93 days. A dimension with more groups is cut off.
 
-## Use from a coding agent
+## Use with a coding agent
+
+flarestat ships an [agent skill](./skills/flarestat/SKILL.md) that teaches an agent the commands and the rules below. To install it for Claude Code, link it into your skills folder:
+
+```sh
+ln -s "$(npm root --global)/flarestat/skills/flarestat" ~/.claude/skills/flarestat
+```
+
+The rules, if your agent does not read skills:
 
 - Pass `--json` and parse stdout as one JSON document.
-- Run each `flarestat` command on its own, with no `;`, `&&`, or pipe, and branch on `ok` and `error.code`. `range_unreachable` means the data is out of reach, not zero.
+- Run each `flarestat` command on its own, with no `;`, `&&`, or pipe. Branch on `ok` and `error.code`. `range_unreachable` means the data is out of reach, not zero.
 - Read `sampling` and `warnings` before you quote a number. Say "about" for a `sampled` number.
 - Treat a `no_rows` warning as unknown. Retry a few minutes later before you report zero traffic.
 - A visit is a page view whose referrer is another site. Page views that a visitor reaches from inside the site have 0 visits.
 
-The skill in `skills/flarestat/SKILL.md` gives an agent the same rules.
+## Development
 
-## Reference probe
+```sh
+npm ci
+npm run lint    # oxlint and oxfmt --check
+npm run check   # tsc
+npm test        # unit tests, no network
+```
 
-`scripts/probe.sh <from> <to> [graphql-dimension]` sends one raw GraphQL request with `curl` and prints one line per row. Use it to check `flarestat` against the API, for example `scripts/probe.sh 2026-09-21T00:00:00Z 2026-09-23T00:00:00Z requestPath`.
+- `FLARESTAT_LIVE=1 npm test` also runs the live tests against your own account.
+- `scripts/smoke.sh` packs the package, installs the tarball, and runs the installed command with no credentials.
+- `scripts/probe.sh <from> <to> [graphql-dimension]` sends one raw GraphQL request with `curl`, to check flarestat against the API.
+- A change that a user would notice needs a changeset: run `npx changeset`.
+
+## License
+
+[MIT](./LICENSE)
+
+---
+
+Cloudflare and the Cloudflare logo are trademarks and/or registered trademarks of Cloudflare, Inc. in the United States and other jurisdictions.
