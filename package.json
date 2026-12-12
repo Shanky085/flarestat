@@ -2,24 +2,33 @@
   "name": "flarestat",
   "version": "0.0.0",
   "description": "Read Cloudflare Web Analytics from the terminal",
-  "private": true,
   "type": "module",
+  "bin": {
+    "flarestat": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "skills"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dreyfus92/flarestat.git"
+  },
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
     "test": "node --test",
-    "check": "tsc --noEmit"
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@bomb.sh/router": "0.8.1"
   },
   "devDependencies": {
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^24.19.5",
     "typescript": "^7.0.2"
-  },
-  "dependencies": {
-    "@bomb.sh/router": "0.8.1"
-  },
-  "bin": {
-    "flarestat": "src/cli.ts"
   }
 }
