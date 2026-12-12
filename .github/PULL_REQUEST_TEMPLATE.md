@@ -6,7 +6,7 @@ Closes #
 
 ## Checklist
 
-- [ ] `npm run check` and `npm test` pass
+- [ ] `npm run lint`, `npm run check`, and `npm test` pass
 - [ ] I added or updated tests for the change
 - [ ] I added a changeset (`npx changeset`) if a user would notice the change
 - [ ] No API token, account id, or `.env` contents appear in the diff, tests, or output pasted here
