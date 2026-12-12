@@ -4,6 +4,7 @@ import type { Failure, Report, Row, SectionResult } from "./query.ts";
 
 const hex = (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
 // C0 controls except the newline, DEL, and the C1 controls, which some terminals read as CSI.
+// oxlint-disable-next-line no-control-regex -- matching control characters is the point, each one gets escaped
 const printable = (text: string) => text.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, hex);
 
 const instant = (date: Date) => date.toISOString().replace(".000Z", "Z");

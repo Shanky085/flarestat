@@ -66,7 +66,7 @@ test("live: totals for the 7 days that end at the current hour equal the raw pro
 		const { stdout } = await promisify(execFile)(PROBE, [from, to]);
 		return { tool, probe: stdout.trim() };
 	};
-	let runs = [await once()];
+	const runs = [await once()];
 	if (runs[0]!.tool !== runs[0]!.probe) runs.push(await once());
 	for (const [i, r] of runs.entries()) t.diagnostic(`run ${i + 1} ${from} to ${to}: flarestat "${r.tool}", probe "${r.probe}"`);
 	const last = runs.at(-1)!;

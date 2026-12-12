@@ -115,7 +115,7 @@ test("an unknown command returns 2", async () => {
 	assert.equal(calls.length, 0);
 });
 
-const [TOTALS, PATHS, REFERRERS, COUNTRIES] = SEPTEMBER as [unknown[], unknown[], unknown[], unknown[]];
+const [TOTALS, , REFERRERS, COUNTRIES] = SEPTEMBER as [unknown[], unknown[], unknown[], unknown[]];
 
 test("top referrers --limit 3 sends one request and prints the three recorded rows in order", async () => {
 	const { fetchImpl, calls } = fake([TOTALS, REFERRERS]);
@@ -215,13 +215,13 @@ for (const argv of [["summary"], ["views"], ["top", "paths"], ["page", "/posts/w
 	test(`${argv[0]} --json prints one document with the envelope keys and full rows`, async () => {
 		const { status, doc } = await json([...argv, ...R]);
 		assert.equal(status, 0);
-		assert.deepEqual(Object.keys(doc).sort(), ENVELOPE);
+		assert.deepEqual(Object.keys(doc).toSorted(), ENVELOPE);
 		assert.equal(doc.ok, true);
 		assert.equal(doc.command, argv[0]);
 		assert.deepEqual(doc.range, { from: "2026-09-21T00:00:00.000Z", to: "2026-09-23T00:00:00.000Z" });
 		for (const section of doc.sections) {
-			assert.deepEqual(Object.keys(section).sort(), ["groupBy", "name", "rows", "sampling"]);
-			for (const r of section.rows) assert.deepEqual(Object.keys(r).sort(), ROW_KEYS);
+			assert.deepEqual(Object.keys(section).toSorted(), ["groupBy", "name", "rows", "sampling"]);
+			for (const r of section.rows) assert.deepEqual(Object.keys(r).toSorted(), ROW_KEYS);
 		}
 	});
 }
@@ -275,6 +275,7 @@ test("control characters in a recorded path never reach the terminal, in the tab
 	const answer = [[row(10, 0, 1)], [row(10, 0, 1, "/\u001b[2J\u009b31m")], [], []];
 	const table = await main(["summary"], ENV, fake(answer).fetchImpl, NOW);
 	const doc = await main(["summary", "--json"], ENV, fake(answer).fetchImpl, NOW);
+	// oxlint-disable-next-line no-control-regex -- the test asserts no control character survives
 	for (const out of [table.stdout, doc.stdout]) assert.doesNotMatch(out, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
 	assert.equal(JSON.parse(doc.stdout).sections[1].rows[0].key, "/\u001b[2J\u009b31m");
 });
