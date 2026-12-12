@@ -1,43 +1,43 @@
 {
-  "name": "flarestat",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Read Cloudflare Web Analytics from the terminal",
-  "type": "module",
-  "bin": {
-    "flarestat": "dist/cli.js"
-  },
-  "files": [
-    "dist",
-    "skills"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/dreyfus92/flarestat.git"
-  },
-  "engines": {
-    "node": ">=24"
-  },
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "check": "tsc --noEmit",
-    "test": "node --test",
-    "prepack": "npm run build",
-    "changeset": "changeset",
-    "release": "npm run build && changeset publish",
-    "lint": "oxlint --deny-warnings && oxfmt --check",
-    "format": "oxfmt"
-  },
-  "dependencies": {
-    "@bomb.sh/router": "0.8.1"
-  },
-  "devDependencies": {
-    "@changesets/changelog-github": "^2.0.1",
-    "@changesets/cli": "^3.2.0",
-    "@standard-schema/spec": "^1.1.0",
-    "@types/node": "^24.19.5",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
-    "typescript": "^7.0.2"
-  }
+	"name": "flarestat",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Read Cloudflare Web Analytics from the terminal",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/dreyfus92/flarestat.git"
+	},
+	"bin": {
+		"flarestat": "dist/cli.js"
+	},
+	"files": [
+		"dist",
+		"skills"
+	],
+	"type": "module",
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"check": "tsc --noEmit",
+		"test": "node --test",
+		"prepack": "npm run build",
+		"changeset": "changeset",
+		"release": "npm run build && changeset publish",
+		"lint": "oxlint --deny-warnings && oxfmt --check",
+		"format": "oxfmt"
+	},
+	"dependencies": {
+		"@bomb.sh/router": "0.8.1"
+	},
+	"devDependencies": {
+		"@changesets/changelog-github": "^2.0.1",
+		"@changesets/cli": "^3.2.0",
+		"@standard-schema/spec": "^1.1.0",
+		"@types/node": "^24.19.5",
+		"oxfmt": "0.82.0",
+		"oxlint": "1.97.0",
+		"typescript": "^7.0.2"
+	},
+	"engines": {
+		"node": ">=24"
+	}
 }

@@ -3,7 +3,11 @@ import { ALL_ROWS, type Dimension, type Range, type Report, type Row, type Secti
 
 // The dimensions that `flarestat top` accepts, by the plural word a person types.
 export const TOP_DIMENSIONS = {
-	paths: "path", referrers: "referrer", countries: "country", devices: "device", browsers: "browser",
+	paths: "path",
+	referrers: "referrer",
+	countries: "country",
+	devices: "device",
+	browsers: "browser",
 } as const satisfies Record<string, Dimension>;
 export type TopDimension = keyof typeof TOP_DIMENSIONS;
 
@@ -50,8 +54,10 @@ export function sectionsFor(command: Command): Section[] {
 export function emptyHint(command: Command): string {
 	switch (command.name) {
 		case "page":
-			return `No page views matched the path ${command.path} exactly. The path must match exactly, including a trailing slash. `
-				+ "Run flarestat top paths to see the recorded paths.";
+			return (
+				`No page views matched the path ${command.path} exactly. The path must match exactly, including a trailing slash. ` +
+				"Run flarestat top paths to see the recorded paths."
+			);
 		case "sites":
 			return "Try a wider range with --days or --from.";
 		default:
@@ -89,7 +95,10 @@ export function toWeeks(days: Row[]): Row[] {
 		weeks.set(monday, week);
 	}
 	return [...weeks].map(([key, week]) => ({
-		key, views: week.views, visits: week.visits, sampleInterval: week.recorded === 0 ? null : week.views / week.recorded,
+		key,
+		views: week.views,
+		visits: week.visits,
+		sampleInterval: week.recorded === 0 ? null : week.views / week.recorded,
 	}));
 }
 

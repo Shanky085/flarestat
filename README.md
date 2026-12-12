@@ -19,9 +19,9 @@ npm link
 
 `flarestat` reads two environment variables.
 
-| Variable | Value |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | An API token with the Account Analytics: Read permission. |
+| Variable                | Value                                                          |
+| ----------------------- | -------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | An API token with the Account Analytics: Read permission.      |
 | `CLOUDFLARE_ACCOUNT_ID` | The 32-character account id from the Cloudflare dashboard URL. |
 
 When a variable is missing from the environment, `flarestat` reads it from `${XDG_CONFIG_HOME:-~/.config}/flarestat/.env`. A variable in the environment wins over the file. Keep the file at mode 600. The token is never a command-line option, so it stays out of shell history and the process list.
@@ -33,27 +33,27 @@ CLOUDFLARE_ACCOUNT_ID=<account id>
 
 ## Commands
 
-| Command | Output |
-| --- | --- |
-| `flarestat summary` | Totals, and the top 5 paths, referrers, and countries. |
-| `flarestat views [--by day\|week]` | Totals, and one row per UTC day or ISO week. Days with no page views show 0. |
-| `flarestat top <dimension> [--limit N]` | Totals, and the top values of one dimension. The default limit is 10. |
-| `flarestat page <path>` | Totals, views per day, and the top 10 referrers and countries for one path. |
-| `flarestat sites` | Totals, and the top 50 hosts that send data. |
+| Command                                 | Output                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------- |
+| `flarestat summary`                     | Totals, and the top 5 paths, referrers, and countries.                       |
+| `flarestat views [--by day\|week]`      | Totals, and one row per UTC day or ISO week. Days with no page views show 0. |
+| `flarestat top <dimension> [--limit N]` | Totals, and the top values of one dimension. The default limit is 10.        |
+| `flarestat page <path>`                 | Totals, views per day, and the top 10 referrers and countries for one path.  |
+| `flarestat sites`                       | Totals, and the top 50 hosts that send data.                                 |
 
 The dimensions for `flarestat top` are `paths`, `referrers`, `countries`, `devices`, and `browsers`. A week in `flarestat views --by week` starts on Monday, and its key is the date of that Monday.
 
 Every command accepts these options.
 
-| Option | Meaning |
-| --- | --- |
-| `--days N` | Look back N days from now. The default is 7. |
-| `--from DATE` | Start of the range. |
-| `--to DATE` | End of the range. The default is now. |
+| Option        | Meaning                                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `--days N`    | Look back N days from now. The default is 7.                                                                                             |
+| `--from DATE` | Start of the range.                                                                                                                      |
+| `--to DATE`   | End of the range. The default is now.                                                                                                    |
 | `--site HOST` | Only this host and its subdomains. `--site paulvall.dev` covers `paulvall.dev` and `www.paulvall.dev`. The default is the whole account. |
-| `--bots` | Include bot traffic. Bots are excluded by default, as in the dashboard. |
-| `--json` | Print one JSON document on stdout and nothing on stderr. |
-| `--help` | Print help for `flarestat` or for one command. |
+| `--bots`      | Include bot traffic. Bots are excluded by default, as in the dashboard.                                                                  |
+| `--json`      | Print one JSON document on stdout and nothing on stderr.                                                                                 |
+| `--help`      | Print help for `flarestat` or for one command.                                                                                           |
 
 Examples:
 
@@ -78,15 +78,31 @@ flarestat views --by week --from 2026-09-14 --to 2026-09-27 --json
 With `--json`, stdout holds exactly one JSON document on one line, and stderr is empty. A success looks like this:
 
 ```json
-{"ok": true, "command": "top",
- "range": {"from": "2026-09-21T00:00:00.000Z", "to": "2026-09-23T00:00:00.000Z"},
- "site": null, "path": null, "bots": false,
- "sections": [
-  {"name": "totals", "groupBy": null, "sampling": "sampled",
-   "rows": [{"key": null, "views": 580, "visits": 70, "sampleInterval": 16.571428571428573}]},
-  {"name": "paths", "groupBy": "path", "sampling": "sampled",
-   "rows": [{"key": "/posts/we-need-time-to-assimilate/", "views": 520, "visits": 40, "sampleInterval": 17.93103448275862}]}],
- "warnings": [{"code": "sampled", "message": "Numbers are estimates from a sample of recorded page views."}]}
+{
+	"ok": true,
+	"command": "top",
+	"range": { "from": "2026-09-21T00:00:00.000Z", "to": "2026-09-23T00:00:00.000Z" },
+	"site": null,
+	"path": null,
+	"bots": false,
+	"sections": [
+		{
+			"name": "totals",
+			"groupBy": null,
+			"sampling": "sampled",
+			"rows": [{ "key": null, "views": 580, "visits": 70, "sampleInterval": 16.571428571428573 }]
+		},
+		{
+			"name": "paths",
+			"groupBy": "path",
+			"sampling": "sampled",
+			"rows": [
+				{ "key": "/posts/we-need-time-to-assimilate/", "views": 520, "visits": 40, "sampleInterval": 17.93103448275862 }
+			]
+		}
+	],
+	"warnings": [{ "code": "sampled", "message": "Numbers are estimates from a sample of recorded page views." }]
+}
 ```
 
 - `range` is half-open. It includes `from` and excludes `to`.
@@ -98,22 +114,27 @@ With `--json`, stdout holds exactly one JSON document on one line, and stderr is
 A failure looks like this:
 
 ```json
-{"ok": false, "error": {"code": "range_unreachable",
- "message": "Cloudflare keeps 184 days. The earliest reachable instant is 2026-06-11T16:00:00.000Z.",
- "hint": "Use a --from on or after 2026-06-12."}}
+{
+	"ok": false,
+	"error": {
+		"code": "range_unreachable",
+		"message": "Cloudflare keeps 184 days. The earliest reachable instant is 2026-06-11T16:00:00.000Z.",
+		"hint": "Use a --from on or after 2026-06-12."
+	}
+}
 ```
 
 `error.hint` is present only when `flarestat` has a next step to suggest.
 
 ## Exit statuses
 
-| Exit | `error.code` | When |
-| --- | --- | --- |
-| 0 | none | Success, including a result with no rows. |
-| 1 | `api`, `network` | The API returned an error or an unknown shape, or the request failed. |
-| 2 | `usage` | Bad arguments, a bad date, or a range that ends before it starts. |
-| 3 | `auth` | The token or the account id is missing, or Cloudflare rejected them. |
-| 4 | `range_unreachable` | The range starts more than 184 days ago, or Cloudflare refused the range. |
+| Exit | `error.code`        | When                                                                      |
+| ---- | ------------------- | ------------------------------------------------------------------------- |
+| 0    | none                | Success, including a result with no rows.                                 |
+| 1    | `api`, `network`    | The API returned an error or an unknown shape, or the request failed.     |
+| 2    | `usage`             | Bad arguments, a bad date, or a range that ends before it starts.         |
+| 3    | `auth`              | The token or the account id is missing, or Cloudflare rejected them.      |
+| 4    | `range_unreachable` | The range starts more than 184 days ago, or Cloudflare refused the range. |
 
 ## Limits
 

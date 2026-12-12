@@ -24,16 +24,24 @@ test("--days N starts N times 24 hours before now", () => {
 });
 
 test("a date-only --to includes that whole UTC day", () => {
-	assert.deepEqual(instants(parseRange({ from: "2026-09-21", to: "2026-09-22" }, NOW)), ["2026-09-21T00:00:00.000Z", "2026-09-23T00:00:00.000Z"]);
+	assert.deepEqual(instants(parseRange({ from: "2026-09-21", to: "2026-09-22" }, NOW)), [
+		"2026-09-21T00:00:00.000Z",
+		"2026-09-23T00:00:00.000Z",
+	]);
 });
 
 test("instants with an offset are kept as instants", () => {
-	assert.deepEqual(instants(parseRange({ from: "2026-12-05T07:00:00Z", to: "2026-12-11T23:00:00-08:00" }, NOW)),
-		["2026-12-05T07:00:00.000Z", "2026-12-12T07:00:00.000Z"]);
+	assert.deepEqual(instants(parseRange({ from: "2026-12-05T07:00:00Z", to: "2026-12-11T23:00:00-08:00" }, NOW)), [
+		"2026-12-05T07:00:00.000Z",
+		"2026-12-12T07:00:00.000Z",
+	]);
 });
 
 test("--from without --to ends now", () => {
-	assert.deepEqual(instants(parseRange({ from: "2026-12-10" }, NOW)), ["2026-12-10T00:00:00.000Z", "2026-12-12T10:00:00.000Z"]);
+	assert.deepEqual(instants(parseRange({ from: "2026-12-10" }, NOW)), [
+		"2026-12-10T00:00:00.000Z",
+		"2026-12-12T10:00:00.000Z",
+	]);
 });
 
 test("--days with --from or --to is a usage failure", () => {
@@ -65,7 +73,9 @@ function fake(answers: unknown[][][] = []) {
 	const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
 		const body = JSON.parse(String(init?.body));
 		calls.push({ filter: body.variables.filter, query: body.query });
-		const aliases = [...body.query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)].map((m: RegExpMatchArray) => m[1]!);
+		const aliases = [...body.query.matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)].map(
+			(m: RegExpMatchArray) => m[1]!,
+		);
 		const perSection = answers[calls.length - 1] ?? [];
 		const account = Object.fromEntries(aliases.map((alias, i) => [alias, perSection[i] ?? []]));
 		return Response.json({ data: { viewer: { accounts: [account] } }, errors: null });
@@ -89,7 +99,11 @@ const row = (views: number, sampleInterval: number, key?: string) =>
 		? { count: views, sum: { visits: 0 }, avg: { sampleInterval } }
 		: { count: views, sum: { visits: 0 }, avg: { sampleInterval }, dimensions: { key } };
 
-for (const [days, requests] of [[93, 1], [94, 2], [184, 2]] as const) {
+for (const [days, requests] of [
+	[93, 1],
+	[94, 2],
+	[184, 2],
+] as const) {
 	test(`a range of ${days} days sends ${requests} request(s) that cover it with no gap and no overlap`, async () => {
 		const range = rangeOf(parseRange({ from: daysBefore(days) }, NOW));
 		const { fetchImpl, calls } = fake();
@@ -125,7 +139,9 @@ test("an end one day after now sends datetime_lt equal to now", async () => {
 test("two chunk answers of 1300 views at 12.745 and 210 at 10 merge to 1510 views at 12.276", async () => {
 	const range = rangeOf(parseRange({ from: daysBefore(121) }, NOW));
 	const { fetchImpl } = fake([[[row(1300, 12.745)]], [[row(210, 10)]]]);
-	const result = report(await run({ range, site: null, path: null, bots: false, sections: [TOTALS] }, CONFIG, fetchImpl));
+	const result = report(
+		await run({ range, site: null, path: null, bots: false, sections: [TOTALS] }, CONFIG, fetchImpl),
+	);
 	const totals = result.sections[0]!.rows;
 	assert.equal(totals.length, 1);
 	assert.equal(totals[0]!.views, 1510);
@@ -140,8 +156,16 @@ test("grouped rows merge by key, rank again, and keep the section limit", async 
 		[[row(90, 1)], [row(50, 1, "/a"), row(40, 1, "/b")]],
 		[[row(75, 1)], [row(45, 1, "/c"), row(30, 1, "/b")]],
 	]);
-	const result = report(await run({ range, site: null, path: null, bots: false, sections: [TOTALS, paths] }, CONFIG, fetchImpl));
-	assert.deepEqual(result.sections[1]!.rows.map((r) => [r.key, r.views]), [["/b", 70], ["/a", 50]]);
+	const result = report(
+		await run({ range, site: null, path: null, bots: false, sections: [TOTALS, paths] }, CONFIG, fetchImpl),
+	);
+	assert.deepEqual(
+		result.sections[1]!.rows.map((r) => [r.key, r.views]),
+		[
+			["/b", 70],
+			["/a", 50],
+		],
+	);
 	assert.equal(result.sections[0]!.rows[0]!.views, 165);
 	assert.equal(result.sections[0]!.sampling, "exact");
 });

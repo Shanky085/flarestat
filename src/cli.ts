@@ -2,13 +2,35 @@
 // The flarestat entry point: argv in, text and an exit status out.
 import process from "node:process";
 import {
-	argument, command, description, extend, name, option, parse, printErrors, printHelp, printVersion, route, schema, toggle, version,
+	argument,
+	command,
+	description,
+	extend,
+	name,
+	option,
+	parse,
+	printErrors,
+	printHelp,
+	printVersion,
+	route,
+	schema,
+	toggle,
+	version,
 } from "@bomb.sh/router";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { loadConfig, run, type Env } from "./cloudflare.ts";
 import { formatFailure, formatReport, jsonFailure, jsonReport } from "./format.ts";
 import { ALL_ROWS, isFailure, parseRange, type Failure } from "./query.ts";
-import { byPeriod, emptyHint, PERIODS, sectionsFor, TOP_DIMENSIONS, type Command, type Period, type TopDimension } from "./report.ts";
+import {
+	byPeriod,
+	emptyHint,
+	PERIODS,
+	sectionsFor,
+	TOP_DIMENSIONS,
+	type Command,
+	type Period,
+	type TopDimension,
+} from "./report.ts";
 
 // The exit statuses are a promise to scripts and agents. Success, including no rows, is 0.
 export const EXIT_STATUS: Record<Failure["code"], number> = {
@@ -33,7 +55,9 @@ function standard<T>(check: (value: unknown) => T | Error): StandardSchemaV1<unk
 	};
 }
 
-const optionalText = standard((value) => value === undefined || typeof value === "string" ? value : new Error("expected text"));
+const optionalText = standard((value) =>
+	value === undefined || typeof value === "string" ? value : new Error("expected text"),
+);
 const optionalDays = standard((value) => {
 	if (value === undefined) return undefined;
 	const days = Number(value);
@@ -47,41 +71,68 @@ const optionalHost = standard((value) => {
 });
 
 const dimensionNames = Object.keys(TOP_DIMENSIONS) as TopDimension[];
-const dimension = standard((value) => dimensionNames.includes(value as TopDimension)
-	? value as TopDimension
-	: new Error(`expected one of ${dimensionNames.join(", ")}`));
+const dimension = standard((value) =>
+	dimensionNames.includes(value as TopDimension)
+		? (value as TopDimension)
+		: new Error(`expected one of ${dimensionNames.join(", ")}`),
+);
 const limit = standard((value) => {
 	if (value === undefined) return 10;
 	const rows = Number(value);
-	return Number.isInteger(rows) && rows > 0 && rows <= ALL_ROWS ? rows : new Error(`expected a whole number from 1 to ${ALL_ROWS}`);
+	return Number.isInteger(rows) && rows > 0 && rows <= ALL_ROWS
+		? rows
+		: new Error(`expected a whole number from 1 to ${ALL_ROWS}`);
 });
 const period = standard((value) => {
 	if (value === undefined) return "day";
-	return PERIODS.includes(value as Period) ? value as Period : new Error(`expected one of ${PERIODS.join(", ")}`);
+	return PERIODS.includes(value as Period) ? (value as Period) : new Error(`expected one of ${PERIODS.join(", ")}`);
 });
-const pagePath = standard((value) => typeof value === "string" && value.startsWith("/")
-	? value
-	: new Error("expected a path that starts with /, such as /posts/josephus-problem/"));
+const pagePath = standard((value) =>
+	typeof value === "string" && value.startsWith("/")
+		? value
+		: new Error("expected a path that starts with /, such as /posts/josephus-problem/"),
+);
 
 const shared = extend(
 	option(name("days"), description("Look back N days from now. The default is 7."), schema(optionalDays)),
-	option(name("from"), description("Start date YYYY-MM-DD, or an ISO instant with an offset. Dates are UTC."), schema(optionalText)),
-	option(name("to"), description("End date YYYY-MM-DD, which includes that whole day, or an ISO instant. The default is now."), schema(optionalText)),
-	option(name("site"), description("Only this host and its subdomains, such as paulvall.dev. The default is the whole account."), schema(optionalHost)),
+	option(
+		name("from"),
+		description("Start date YYYY-MM-DD, or an ISO instant with an offset. Dates are UTC."),
+		schema(optionalText),
+	),
+	option(
+		name("to"),
+		description("End date YYYY-MM-DD, which includes that whole day, or an ISO instant. The default is now."),
+		schema(optionalText),
+	),
+	option(
+		name("site"),
+		description("Only this host and its subdomains, such as paulvall.dev. The default is the whole account."),
+		schema(optionalHost),
+	),
 	toggle(name("bots"), description("Include bot traffic, which is excluded by default.")),
-	toggle(name("json"), description("Print one JSON document on stdout, for success and for failure, and nothing on stderr.")),
+	toggle(
+		name("json"),
+		description("Print one JSON document on stdout, for success and for failure, and nothing on stderr."),
+	),
 );
 
 export const app = route(
 	name("flarestat"),
-	description("Read Cloudflare Web Analytics page views and visits. Reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID "
-		+ "from the environment, or from ~/.config/flarestat/.env."),
+	description(
+		"Read Cloudflare Web Analytics page views and visits. Reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID " +
+			"from the environment, or from ~/.config/flarestat/.env.",
+	),
 	version("0.0.0"),
 	command(name("summary"), description("Totals, and the top 5 paths, referrers, and countries."), shared),
 	command(
 		name("views"),
 		description("Totals, and one row per UTC day or ISO week, including the days with no page views."),
-		option(name("by"), description("Group rows by day or week. Weeks start on Monday. The default is day."), schema(period)),
+		option(
+			name("by"),
+			description("Group rows by day or week. Weeks start on Monday. The default is day."),
+			schema(period),
+		),
 		shared,
 	),
 	command(
@@ -94,7 +145,11 @@ export const app = route(
 	command(
 		name("page"),
 		description("Totals, views per day, and the top 10 referrers and countries for one path."),
-		argument(name("path"), description("The exact request path, including any trailing slash, such as /posts/josephus-problem/."), schema(pagePath)),
+		argument(
+			name("path"),
+			description("The exact request path, including any trailing slash, such as /posts/josephus-problem/."),
+			schema(pagePath),
+		),
 		shared,
 	),
 	command(name("sites"), description("Totals, and the top 50 hosts that send data."), shared),
@@ -102,9 +157,10 @@ export const app = route(
 
 export type Output = { status: number; stdout: string; stderr: string };
 
-const failed = (failure: Failure, json: boolean): Output => json
-	? { status: EXIT_STATUS[failure.code], stdout: jsonFailure(failure), stderr: "" }
-	: { status: EXIT_STATUS[failure.code], stdout: "", stderr: formatFailure(failure) };
+const failed = (failure: Failure, json: boolean): Output =>
+	json
+		? { status: EXIT_STATUS[failure.code], stdout: jsonFailure(failure), stderr: "" }
+		: { status: EXIT_STATUS[failure.code], stdout: "", stderr: formatFailure(failure) };
 
 // Arguments the router rejected have no model, so the format comes from argv. The last of --json and --no-json wins.
 const wantsJson = (argv: string[]) => argv.lastIndexOf("--json") > argv.lastIndexOf("--no-json");
@@ -114,7 +170,10 @@ export async function main(argv: string[], env: Env, fetchImpl: typeof fetch, no
 	if (!result.ok) {
 		// A bare flarestat asks for nothing, so it gets the help.
 		if (result.code === "method-not-allowed" && result.route === "/") return main(["--help"], env, fetchImpl, now);
-		return failed({ code: "usage", message: printErrors(result), hint: "Run flarestat --help to see the commands and options." }, wantsJson(argv));
+		return failed(
+			{ code: "usage", message: printErrors(result), hint: "Run flarestat --help to see the commands and options." },
+			wantsJson(argv),
+		);
 	}
 	if (result.method === "help") return { status: 0, stdout: `${printHelp(result)}\n`, stderr: "" };
 	if (result.method === "version") return { status: 0, stdout: `${printVersion(result)}\n`, stderr: "" };
@@ -138,11 +197,16 @@ type Executed = Extract<ReturnType<typeof parse<typeof app>>, { ok: true; method
 
 function commandOf(result: Executed): Command {
 	switch (result.route) {
-		case "/summary": return { name: "summary" };
-		case "/views": return { name: "views", by: result.model.by };
-		case "/top": return { name: "top", dimension: result.model.dimension, limit: result.model.limit };
-		case "/page": return { name: "page", path: result.model.path };
-		case "/sites": return { name: "sites" };
+		case "/summary":
+			return { name: "summary" };
+		case "/views":
+			return { name: "views", by: result.model.by };
+		case "/top":
+			return { name: "top", dimension: result.model.dimension, limit: result.model.limit };
+		case "/page":
+			return { name: "page", path: result.model.path };
+		case "/sites":
+			return { name: "sites" };
 	}
 }
 

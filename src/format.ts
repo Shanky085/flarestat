@@ -24,10 +24,17 @@ function recordedInterval(rows: Row[]): number {
 
 function table(section: SectionResult): string[] {
 	const header = [section.name, "views", "visits"];
-	const body = section.rows.map((row) => [row.key === null || row.key === "" ? "(none)" : row.key, String(row.views), String(row.visits)]);
+	const body = section.rows.map((row) => [
+		row.key === null || row.key === "" ? "(none)" : row.key,
+		String(row.views),
+		String(row.visits),
+	]);
 	const widths = header.map((cell, i) => Math.max(cell.length, ...body.map((r) => r[i]!.length)));
 	const line = (cells: string[]) =>
-		cells.map((cell, i) => (i === 0 ? cell.padEnd(widths[i]!) : cell.padStart(widths[i]!))).join("  ").trimEnd();
+		cells
+			.map((cell, i) => (i === 0 ? cell.padEnd(widths[i]!) : cell.padStart(widths[i]!)))
+			.join("  ")
+			.trimEnd();
 	return [`${line(header)}    ${samplingWords(section)}`, ...body.map(line)];
 }
 
@@ -41,9 +48,11 @@ export function formatReport(command: string, report: Report): string {
 		if (section.groupBy === null) {
 			const totals = section.rows[0];
 			// An empty answer is not zero traffic, so it never prints as 0.
-			lines.push(totals === undefined
-				? "no rows returned, see the warning below"
-				: `${totals.views} page views, ${totals.visits} visits    ${samplingWords(section)}`);
+			lines.push(
+				totals === undefined
+					? "no rows returned, see the warning below"
+					: `${totals.views} page views, ${totals.visits} visits    ${samplingWords(section)}`,
+			);
 		} else {
 			lines.push(...table(section));
 		}

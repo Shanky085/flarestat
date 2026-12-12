@@ -4,8 +4,19 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 import {
-	alias, compile, isFailure, mergeChunks, splitRange, toSectionResults, warningsFor,
-	type Failure, type GraphQLRequest, type Query, type Report, type Row, type Section,
+	alias,
+	compile,
+	isFailure,
+	mergeChunks,
+	splitRange,
+	toSectionResults,
+	warningsFor,
+	type Failure,
+	type GraphQLRequest,
+	type Query,
+	type Report,
+	type Row,
+	type Section,
 } from "./query.ts";
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -46,7 +57,12 @@ export async function run(query: Query, config: Config, fetchImpl: typeof fetch 
 	const chunks = splitRange(query.range);
 	const results: Row[][][] = [];
 	for (const chunk of chunks) {
-		const rows = await send(compile(query, chunk, config.accountTag, chunks.length > 1), query.sections, config.token, fetchImpl);
+		const rows = await send(
+			compile(query, chunk, config.accountTag, chunks.length > 1),
+			query.sections,
+			config.token,
+			fetchImpl,
+		);
 		if (isFailure(rows)) return rows;
 		results.push(rows);
 	}
@@ -54,7 +70,12 @@ export async function run(query: Query, config: Config, fetchImpl: typeof fetch 
 	return { query, sections, warnings: warningsFor(sections) };
 }
 
-async function send(request: GraphQLRequest, sections: Section[], token: string, fetchImpl: typeof fetch): Promise<Row[][] | Failure> {
+async function send(
+	request: GraphQLRequest,
+	sections: Section[],
+	token: string,
+	fetchImpl: typeof fetch,
+): Promise<Row[][] | Failure> {
 	let status: number;
 	let text: string;
 	try {
@@ -100,7 +121,10 @@ function parseBody(status: number, body: unknown, sections: Section[]): Row[][] 
 				hint: "Use a range that starts within the last 184 days.",
 			};
 		}
-		return { code: "api", message: `Cloudflare API error${code === undefined ? "" : ` ${String(code)}`} (HTTP ${status}): ${message}` };
+		return {
+			code: "api",
+			message: `Cloudflare API error${code === undefined ? "" : ` ${String(code)}`} (HTTP ${status}): ${message}`,
+		};
 	}
 	const account: unknown = arrayAt(field(field(field(body, "data"), "viewer"), "accounts"), 0);
 	const rows: Row[][] = [];

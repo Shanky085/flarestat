@@ -19,7 +19,10 @@ function config(): Config {
 // Wraps fetch so a test can count the HTTP requests a report costs.
 function counted() {
 	let requests = 0;
-	const fetchImpl: typeof fetch = (input, init) => { requests += 1; return fetch(input, init); };
+	const fetchImpl: typeof fetch = (input, init) => {
+		requests += 1;
+		return fetch(input, init);
+	};
 	return { fetchImpl, requests: () => requests };
 }
 
@@ -35,22 +38,33 @@ function report(result: Report | Failure): Report {
 }
 
 // The probe's interval format: two decimals with trailing zeros dropped.
-const interval = (value: number | null) => value === null ? "-" : value.toFixed(2).replace(/\.?0+$/, "");
+const interval = (value: number | null) => (value === null ? "-" : value.toFixed(2).replace(/\.?0+$/, ""));
 
 const TOTALS: Section = { name: "totals", groupBy: null, limit: 1 };
 
 test("live: totals and the top 3 paths for 21 to 22 September from one request", { skip: !live }, async (t) => {
 	const { fetchImpl, requests } = counted();
-	const result = report(await run(query("2026-09-21", "2026-09-22", [TOTALS, { name: "paths", groupBy: "path", limit: 3 }]), config(), fetchImpl));
+	const result = report(
+		await run(
+			query("2026-09-21", "2026-09-22", [TOTALS, { name: "paths", groupBy: "path", limit: 3 }]),
+			config(),
+			fetchImpl,
+		),
+	);
 	const [totals, paths] = result.sections;
 	const row = totals!.rows[0]!;
-	t.diagnostic(`totals ${row.views} views, ${row.visits} visits, interval ${interval(row.sampleInterval)}, ${totals!.sampling}, ${requests()} HTTP request(s)`);
+	t.diagnostic(
+		`totals ${row.views} views, ${row.visits} visits, interval ${interval(row.sampleInterval)}, ${totals!.sampling}, ${requests()} HTTP request(s)`,
+	);
 	t.diagnostic(`paths ${paths!.rows.map((r) => `${r.key} ${r.views}`).join(", ")}`);
 	assert.equal(row.views, 580);
 	assert.equal(row.visits, 70);
 	assert.equal(interval(row.sampleInterval), "16.57");
 	assert.equal(totals!.sampling, "sampled");
-	assert.deepEqual(paths!.rows.map((r) => r.views), [520, 40, 20]);
+	assert.deepEqual(
+		paths!.rows.map((r) => r.views),
+		[520, 40, 20],
+	);
 	assert.equal(requests(), 1);
 });
 
@@ -68,19 +82,24 @@ test("live: totals for the 7 days that end at the current hour equal the raw pro
 	};
 	const runs = [await once()];
 	if (runs[0]!.tool !== runs[0]!.probe) runs.push(await once());
-	for (const [i, r] of runs.entries()) t.diagnostic(`run ${i + 1} ${from} to ${to}: flarestat "${r.tool}", probe "${r.probe}"`);
+	for (const [i, r] of runs.entries())
+		t.diagnostic(`run ${i + 1} ${from} to ${to}: flarestat "${r.tool}", probe "${r.probe}"`);
 	const last = runs.at(-1)!;
 	assert.equal(last.tool, last.probe);
 });
 
-test("live: the December reference is 35 views, 34 visits, exact", { skip: !live || Date.now() >= Date.parse("2026-12-13T16:00:00Z") }, async (t) => {
-	const result = report(await run(query("2026-12-05T07:00:00Z", "2026-12-12T07:00:00Z", [TOTALS]), config(), fetch));
-	const totals = result.sections[0]!;
-	t.diagnostic(`totals ${totals.rows[0]?.views} views, ${totals.rows[0]?.visits} visits, ${totals.sampling}`);
-	assert.equal(totals.rows[0]!.views, 35);
-	assert.equal(totals.rows[0]!.visits, 34);
-	assert.equal(totals.sampling, "exact");
-});
+test(
+	"live: the December reference is 35 views, 34 visits, exact",
+	{ skip: !live || Date.now() >= Date.parse("2026-12-13T16:00:00Z") },
+	async (t) => {
+		const result = report(await run(query("2026-12-05T07:00:00Z", "2026-12-12T07:00:00Z", [TOTALS]), config(), fetch));
+		const totals = result.sections[0]!;
+		t.diagnostic(`totals ${totals.rows[0]?.views} views, ${totals.rows[0]?.visits} visits, ${totals.sampling}`);
+		assert.equal(totals.rows[0]!.views, 35);
+		assert.equal(totals.rows[0]!.visits, 34);
+		assert.equal(totals.sampling, "exact");
+	},
+);
 
 test("live: a made-up token fails with auth", { skip: !live }, async (t) => {
 	const result = await run(query("2026-09-21", "2026-09-22", [TOTALS]), { ...config(), token: "made-up" }, fetch);
@@ -110,7 +129,9 @@ test("live perf: a four-section report of 21 to 22 September is one request", { 
 	}
 	const sorted = times.toSorted((a, b) => a - b);
 	const median = sorted[3]!;
-	t.diagnostic(`requests per report ${counts.join(",")}; median ${median.toFixed(0)} ms, range ${sorted[0]!.toFixed(0)} to ${sorted[6]!.toFixed(0)} ms over 7 runs`);
+	t.diagnostic(
+		`requests per report ${counts.join(",")}; median ${median.toFixed(0)} ms, range ${sorted[0]!.toFixed(0)} to ${sorted[6]!.toFixed(0)} ms over 7 runs`,
+	);
 	assert.ok(counts.every((n) => n === 1));
 	assert.ok(median <= 750, `median ${median.toFixed(0)} ms is over 750 ms`);
 });
@@ -119,17 +140,26 @@ const AUG_NOV: [string, string] = ["2026-08-01T00:00:00Z", "2026-11-30T00:00:00Z
 
 test("live: 1 August to 30 November merges two requests into 2140 views", { skip: !live }, async (t) => {
 	const { fetchImpl, requests } = counted();
-	const result = report(await run(query(...AUG_NOV, [TOTALS, { name: "paths", groupBy: "path", limit: 3 }]), config(), fetchImpl));
+	const result = report(
+		await run(query(...AUG_NOV, [TOTALS, { name: "paths", groupBy: "path", limit: 3 }]), config(), fetchImpl),
+	);
 	const [totals, paths] = result.sections;
 	const row = totals!.rows[0]!;
-	t.diagnostic(`totals ${row.views} views, ${row.visits} visits, interval ${interval(row.sampleInterval)}, ${requests()} HTTP request(s)`);
+	t.diagnostic(
+		`totals ${row.views} views, ${row.visits} visits, interval ${interval(row.sampleInterval)}, ${requests()} HTTP request(s)`,
+	);
 	t.diagnostic(`paths ${paths!.rows.map((r) => `${r.key} ${r.views}`).join(", ")}`);
 	assert.equal(row.views, 2140);
 	assert.equal(row.visits, 970);
 	assert.equal(interval(row.sampleInterval), "11.51");
-	assert.deepEqual(paths!.rows.map((r) => [r.key, r.views]), [
-		["/", 900], ["/posts/we-need-time-to-assimilate/", 670], ["/posts/josephus-problem/", 130],
-	]);
+	assert.deepEqual(
+		paths!.rows.map((r) => [r.key, r.views]),
+		[
+			["/", 900],
+			["/posts/we-need-time-to-assimilate/", 670],
+			["/posts/josephus-problem/", 130],
+		],
+	);
 	assert.equal(requests(), 2);
 });
 
@@ -158,7 +188,9 @@ test("live perf: totals for 1 August to 30 November cost two requests", { skip: 
 	}
 	const sorted = times.toSorted((a, b) => a - b);
 	const median = sorted[3]!;
-	t.diagnostic(`requests per report ${counts.join(",")}; median ${median.toFixed(0)} ms, range ${sorted[0]!.toFixed(0)} to ${sorted[6]!.toFixed(0)} ms over 7 runs`);
+	t.diagnostic(
+		`requests per report ${counts.join(",")}; median ${median.toFixed(0)} ms, range ${sorted[0]!.toFixed(0)} to ${sorted[6]!.toFixed(0)} ms over 7 runs`,
+	);
 	assert.ok(counts.every((n) => n === 2));
 	assert.ok(median <= 1200, `median ${median.toFixed(0)} ms is over 1200 ms`);
 });

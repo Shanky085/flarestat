@@ -7,17 +7,35 @@ import { main } from "../src/cli.ts";
 
 const NOW = new Date("2026-12-12T10:00:00.000Z");
 // An empty config home, so the operator's real file never leaks into a test.
-const ENV = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "flarestat-cli-")), CLOUDFLARE_API_TOKEN: "test-token", CLOUDFLARE_ACCOUNT_ID: "account-tag-under-test" };
+const ENV = {
+	XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "flarestat-cli-")),
+	CLOUDFLARE_API_TOKEN: "test-token",
+	CLOUDFLARE_ACCOUNT_ID: "account-tag-under-test",
+};
 
-const row = (views: number, visits: number, sampleInterval: number, key?: string) =>
-	({ count: views, sum: { visits }, avg: { sampleInterval }, ...(key === undefined ? {} : { dimensions: { key } }) });
+const row = (views: number, visits: number, sampleInterval: number, key?: string) => ({
+	count: views,
+	sum: { visits },
+	avg: { sampleInterval },
+	...(key === undefined ? {} : { dimensions: { key } }),
+});
 
 // Rows recorded from the live API for 2026-09-21T00:00Z to 2026-09-23T00:00Z: totals, then the top 5 paths, referrers, and countries.
 const SEPTEMBER = [
 	[row(580, 70, 16.571428571428573)],
-	[row(520, 40, 17.93103448275862, "/posts/we-need-time-to-assimilate/"), row(40, 20, 10, "/"), row(20, 10, 10, "/posts/josephus-problem/")],
+	[
+		row(520, 40, 17.93103448275862, "/posts/we-need-time-to-assimilate/"),
+		row(40, 20, 10, "/"),
+		row(20, 10, 10, "/posts/josephus-problem/"),
+	],
 	[row(510, 0, 17.586206896551722, "www.paulvall.dev"), row(40, 40, 10, ""), row(30, 30, 15, "go.bsky.app")],
-	[row(310, 20, 22.142857142857142, "MX"), row(120, 10, 15, "NZ"), row(60, 20, 10, "SG"), row(60, 10, 12, "US"), row(20, 0, 20, "MK")],
+	[
+		row(310, 20, 22.142857142857142, "MX"),
+		row(120, 10, 15, "NZ"),
+		row(60, 20, 10, "SG"),
+		row(60, 10, 12, "US"),
+		row(20, 0, 20, "MK"),
+	],
 ];
 
 type Call = { filter: { datetime_geq: string; datetime_lt: string; requestPath?: string; OR?: unknown } };
@@ -30,7 +48,9 @@ function fake(answer: unknown[][] | (() => Response) = SEPTEMBER) {
 		calls.push({ filter: body.variables.filter });
 		if (typeof answer === "function") return answer();
 		const aliases = [...String(body.query).matchAll(/(\w+): rumPageloadEventsAdaptiveGroups/g)].map((m) => m[1]!);
-		return Response.json({ data: { viewer: { accounts: [Object.fromEntries(aliases.map((alias, i) => [alias, answer[i] ?? []]))] } } });
+		return Response.json({
+			data: { viewer: { accounts: [Object.fromEntries(aliases.map((alias, i) => [alias, answer[i] ?? []]))] } },
+		});
 	}) as typeof fetch;
 	return { fetchImpl, calls };
 }
@@ -72,12 +92,45 @@ test("--days with --from returns 2 and sends nothing", async () => {
 
 const STATUSES: Array<[string, string[], Record<string, string>, () => Response, number]> = [
 	["usage, a bad date", ["summary", "--from", "yesterday"], ENV, () => Response.json({}), 2],
-	["auth, no token anywhere", ["summary"], { XDG_CONFIG_HOME: ENV.XDG_CONFIG_HOME, CLOUDFLARE_ACCOUNT_ID: "a" }, () => Response.json({}), 3],
-	["auth, HTTP 401", ["summary"], ENV, () => Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }, { status: 401 }), 3],
-	["range_unreachable, a start older than 184 days", ["summary", "--from", "2026-03-01"], ENV, () => Response.json({}), 4],
-	["range_unreachable, a quota answer", ["summary"], ENV, () => Response.json({ data: null, errors: [{ message: "too old", extensions: { code: "quota" } }] }), 4],
+	[
+		"auth, no token anywhere",
+		["summary"],
+		{ XDG_CONFIG_HOME: ENV.XDG_CONFIG_HOME, CLOUDFLARE_ACCOUNT_ID: "a" },
+		() => Response.json({}),
+		3,
+	],
+	[
+		"auth, HTTP 401",
+		["summary"],
+		ENV,
+		() =>
+			Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }, { status: 401 }),
+		3,
+	],
+	[
+		"range_unreachable, a start older than 184 days",
+		["summary", "--from", "2026-03-01"],
+		ENV,
+		() => Response.json({}),
+		4,
+	],
+	[
+		"range_unreachable, a quota answer",
+		["summary"],
+		ENV,
+		() => Response.json({ data: null, errors: [{ message: "too old", extensions: { code: "quota" } }] }),
+		4,
+	],
 	["api, a body without data", ["summary"], ENV, () => Response.json({ errors: null }), 1],
-	["network, a thrown fetch", ["summary"], ENV, () => { throw new TypeError("fetch failed"); }, 1],
+	[
+		"network, a thrown fetch",
+		["summary"],
+		ENV,
+		() => {
+			throw new TypeError("fetch failed");
+		},
+		1,
+	],
 ];
 
 for (const [name, argv, env, respond, status] of STATUSES) {
@@ -119,11 +172,23 @@ const [TOTALS, , REFERRERS, COUNTRIES] = SEPTEMBER as [unknown[], unknown[], unk
 
 test("top referrers --limit 3 sends one request and prints the three recorded rows in order", async () => {
 	const { fetchImpl, calls } = fake([TOTALS, REFERRERS]);
-	const out = await main(["top", "referrers", "--limit", "3", "--from", "2026-09-21", "--to", "2026-09-22"], ENV, fetchImpl, NOW);
+	const out = await main(
+		["top", "referrers", "--limit", "3", "--from", "2026-09-21", "--to", "2026-09-22"],
+		ENV,
+		fetchImpl,
+		NOW,
+	);
 	assert.equal(out.status, 0);
 	assert.equal(calls.length, 1);
 	const rows = out.stdout.split("\n").filter((line) => /^(www\.paulvall\.dev|\(none\)|go\.bsky\.app)\s/.test(line));
-	assert.deepEqual(rows.map((line) => line.split(/\s+/).slice(0, 2)), [["www.paulvall.dev", "510"], ["(none)", "40"], ["go.bsky.app", "30"]]);
+	assert.deepEqual(
+		rows.map((line) => line.split(/\s+/).slice(0, 2)),
+		[
+			["www.paulvall.dev", "510"],
+			["(none)", "40"],
+			["go.bsky.app", "30"],
+		],
+	);
 });
 
 test("page /x sends requestPath /x, and page x returns 2 and sends nothing", async () => {
@@ -141,7 +206,8 @@ test("top bogus returns 2 and stderr lists the five dimensions", async () => {
 	const out = await main(["top", "bogus"], ENV, fetchImpl, NOW);
 	assert.equal(out.status, 2);
 	assert.equal(calls.length, 0);
-	for (const dimension of ["paths", "referrers", "countries", "devices", "browsers"]) assert.match(out.stderr, new RegExp(dimension));
+	for (const dimension of ["paths", "referrers", "countries", "devices", "browsers"])
+		assert.match(out.stderr, new RegExp(dimension));
 });
 
 test("page with an empty response returns 0 and ends with the exact-path hint", async () => {
@@ -170,7 +236,11 @@ test("views fills the days the API omitted with zeros, in date order", async () 
 	const out = await main(["views", "--from", "2026-10-13", "--to", "2026-10-17"], ENV, fetchImpl, NOW);
 	assert.equal(out.status, 0);
 	assert.deepEqual(dateRows(out.stdout), [
-		["2026-10-13", 10, 10], ["2026-10-14", 0, 0], ["2026-10-15", 0, 0], ["2026-10-16", 0, 0], ["2026-10-17", 10, 10],
+		["2026-10-13", 10, 10],
+		["2026-10-14", 0, 0],
+		["2026-10-15", 0, 0],
+		["2026-10-16", 0, 0],
+		["2026-10-17", 10, 10],
 	]);
 });
 
@@ -178,18 +248,26 @@ test("--by week over 14 recorded days prints two weeks keyed by their Mondays", 
 	// Monday 2026-09-14 to Sunday 2026-09-27: the first week sums to 230 and 80, the second to 770 and 100.
 	const days = Array.from({ length: 14 }, (_, i) => {
 		const key = new Date(Date.UTC(2026, 8, 14 + i)).toISOString().slice(0, 10);
-		return i < 7 ? row(i === 0 ? 50 : 30, i === 0 ? 20 : 10, 10, key) : row(i === 7 ? 180 : i === 8 ? 400 : 38, i === 7 ? 20 : i === 8 ? 50 : 6, 10, key);
+		return i < 7
+			? row(i === 0 ? 50 : 30, i === 0 ? 20 : 10, 10, key)
+			: row(i === 7 ? 180 : i === 8 ? 400 : 38, i === 7 ? 20 : i === 8 ? 50 : 6, 10, key);
 	});
 	const { fetchImpl } = fake([[row(1000, 180, 10)], days]);
 	const out = await main(["views", "--by", "week", "--from", "2026-09-14", "--to", "2026-09-27"], ENV, fetchImpl, NOW);
 	assert.equal(out.status, 0);
-	assert.deepEqual(dateRows(out.stdout), [["2026-09-14", 230, 80], ["2026-09-21", 770, 100]]);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-09-14", 230, 80],
+		["2026-09-21", 770, 100],
+	]);
 });
 
 test("a range that starts on a Wednesday puts its first days under the Monday before it", async () => {
 	const { fetchImpl } = fake([[row(30, 30, 10)], [row(10, 10, 10, "2026-09-16"), row(20, 20, 10, "2026-09-21")]]);
 	const out = await main(["views", "--by", "week", "--from", "2026-09-16", "--to", "2026-09-22"], ENV, fetchImpl, NOW);
-	assert.deepEqual(dateRows(out.stdout), [["2026-09-14", 10, 10], ["2026-09-21", 20, 20]]);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-09-14", 10, 10],
+		["2026-09-21", 20, 20],
+	]);
 });
 
 test("--by month returns 2 and sends nothing", async () => {
@@ -211,7 +289,13 @@ const ENVELOPE = ["bots", "command", "ok", "path", "range", "sections", "site", 
 const ROW_KEYS = ["key", "sampleInterval", "views", "visits"];
 const R = ["--from", "2026-09-21", "--to", "2026-09-22"];
 
-for (const argv of [["summary"], ["views"], ["top", "paths"], ["page", "/posts/we-need-time-to-assimilate/"], ["sites"]]) {
+for (const argv of [
+	["summary"],
+	["views"],
+	["top", "paths"],
+	["page", "/posts/we-need-time-to-assimilate/"],
+	["sites"],
+]) {
 	test(`${argv[0]} --json prints one document with the envelope keys and full rows`, async () => {
 		const { status, doc } = await json([...argv, ...R]);
 		assert.equal(status, 0);
@@ -228,15 +312,26 @@ for (const argv of [["summary"], ["views"], ["top", "paths"], ["page", "/posts/w
 
 test("summary --json carries the recorded totals, the sampling, and the sampled warning", async () => {
 	const { doc } = await json(["summary", ...R]);
-	assert.deepEqual(doc.sections[0], { name: "totals", groupBy: null, sampling: "sampled", rows: [{ key: null, views: 580, visits: 70, sampleInterval: 16.571428571428573 }] });
+	assert.deepEqual(doc.sections[0], {
+		name: "totals",
+		groupBy: null,
+		sampling: "sampled",
+		rows: [{ key: null, views: 580, visits: 70, sampleInterval: 16.571428571428573 }],
+	});
 	assert.equal(doc.site, null);
 	assert.equal(doc.path, null);
 	assert.equal(doc.bots, false);
-	assert.deepEqual(doc.warnings.map((w: { code: string }) => w.code), ["sampled"]);
+	assert.deepEqual(
+		doc.warnings.map((w: { code: string }) => w.code),
+		["sampled"],
+	);
 });
 
 test("a zero-filled day has a null interval in --json", async () => {
-	const { doc } = await json(["views", "--from", "2026-10-13", "--to", "2026-10-14"], [[row(10, 10, 10)], [row(10, 10, 10, "2026-10-13")]]);
+	const { doc } = await json(
+		["views", "--from", "2026-10-13", "--to", "2026-10-14"],
+		[[row(10, 10, 10)], [row(10, 10, 10, "2026-10-13")]],
+	);
 	assert.deepEqual(doc.sections[1].rows, [
 		{ key: "2026-10-13", views: 10, visits: 10, sampleInterval: 10 },
 		{ key: "2026-10-14", views: 0, visits: 0, sampleInterval: null },

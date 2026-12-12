@@ -2,8 +2,13 @@
 // Nothing here touches the environment, the clock, or the network.
 
 export const DIMENSIONS = {
-	date: "date", path: "requestPath", referrer: "refererHost", country: "countryName",
-	host: "requestHost", device: "deviceType", browser: "userAgentBrowser",
+	date: "date",
+	path: "requestPath",
+	referrer: "refererHost",
+	country: "countryName",
+	host: "requestHost",
+	device: "deviceType",
+	browser: "userAgentBrowser",
 } as const;
 export type Dimension = keyof typeof DIMENSIONS;
 
@@ -72,9 +77,10 @@ export function parseRange(input: RangeInput, now: Date): Range | Failure {
 	}
 	const requestedTo = input.to === undefined ? now : parseInstant(input.to, "--to");
 	if (isFailure(requestedTo)) return requestedTo;
-	const from = input.from === undefined
-		? new Date(requestedTo.getTime() - (input.days ?? DEFAULT_DAYS) * DAY_MS)
-		: parseInstant(input.from, "--from");
+	const from =
+		input.from === undefined
+			? new Date(requestedTo.getTime() - (input.days ?? DEFAULT_DAYS) * DAY_MS)
+			: parseInstant(input.from, "--from");
 	if (isFailure(from)) return from;
 	const to = new Date(Math.min(requestedTo.getTime(), now.getTime()));
 	if (from.getTime() >= to.getTime()) {
@@ -122,16 +128,19 @@ export function compile(query: Query, chunk: Chunk, accountTag: string, allRows 
 			return `${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${limit}, filter: $filter) { count sum { visits } avg { sampleInterval } }`;
 		}
 		const order = section.groupBy === "date" ? "date_ASC" : "count_DESC";
-		return `${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${limit}, filter: $filter, orderBy: [${order}]) `
-			+ `{ count sum { visits } avg { sampleInterval } dimensions { key: ${DIMENSIONS[section.groupBy]} } }`;
+		return (
+			`${alias(i)}: rumPageloadEventsAdaptiveGroups(limit: ${limit}, filter: $filter, orderBy: [${order}]) ` +
+			`{ count sum { visits } avg { sampleInterval } dimensions { key: ${DIMENSIONS[section.groupBy]} } }`
+		);
 	});
 	const filter: Filter = { datetime_geq: chunk.from.toISOString(), datetime_lt: chunk.to.toISOString() };
 	if (!query.bots) filter.bot = 0;
 	if (query.path !== null) filter.requestPath = query.path;
 	if (query.site !== null) filter.OR = [{ requestHost: query.site }, { requestHost_like: `%.${query.site}` }];
 	return {
-		query: `query ($accountTag: String!, $filter: AccountRumPageloadEventsAdaptiveGroupsFilter_InputObject) `
-			+ `{ viewer { accounts(filter: { accountTag: $accountTag }) { ${selections.join(" ")} } } }`,
+		query:
+			`query ($accountTag: String!, $filter: AccountRumPageloadEventsAdaptiveGroupsFilter_InputObject) ` +
+			`{ viewer { accounts(filter: { accountTag: $accountTag }) { ${selections.join(" ")} } } }`,
 		variables: { accountTag, filter },
 	};
 }
@@ -150,11 +159,16 @@ export function mergeChunks(results: Row[][][], sections: Section[]): Row[][] {
 			byKey.set(row.key, sum);
 		}
 		const rows: Row[] = [...byKey].map(([key, sum]) => ({
-			key, views: sum.views, visits: sum.visits, sampleInterval: sum.recorded === 0 ? 1 : sum.views / sum.recorded,
+			key,
+			views: sum.views,
+			visits: sum.visits,
+			sampleInterval: sum.recorded === 0 ? 1 : sum.views / sum.recorded,
 		}));
-		rows.sort(section.groupBy === "date"
-			? (a, b) => String(a.key).localeCompare(String(b.key))
-			: (a, b) => b.views - a.views || String(a.key).localeCompare(String(b.key)));
+		rows.sort(
+			section.groupBy === "date"
+				? (a, b) => String(a.key).localeCompare(String(b.key))
+				: (a, b) => b.views - a.views || String(a.key).localeCompare(String(b.key)),
+		);
 		return rows.slice(0, section.limit);
 	});
 }
@@ -188,8 +202,9 @@ export function warningsFor(results: SectionResult[]): Warning[] {
 	if (results.some((result) => result.groupBy === null && result.rows.length === 0)) {
 		warnings.push({
 			code: "no_rows",
-			message: "The API returned no rows. This is not proof of zero traffic: a coarse sample can return nothing "
-				+ "for a range that has traffic. Retry in a few minutes before reporting zero.",
+			message:
+				"The API returned no rows. This is not proof of zero traffic: a coarse sample can return nothing " +
+				"for a range that has traffic. Retry in a few minutes before reporting zero.",
 		});
 	}
 	return warnings;

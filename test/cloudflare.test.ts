@@ -14,20 +14,35 @@ const CONFIG: Config = { token: TOKEN, accountTag: "account-tag-under-test" };
 const SEPTEMBER = {
 	totals: [{ avg: { sampleInterval: 16.571428571428573 }, count: 580, sum: { visits: 70 } }],
 	paths: [
-		{ avg: { sampleInterval: 17.93103448275862 }, count: 520, dimensions: { key: "/posts/we-need-time-to-assimilate/" }, sum: { visits: 40 } },
+		{
+			avg: { sampleInterval: 17.93103448275862 },
+			count: 520,
+			dimensions: { key: "/posts/we-need-time-to-assimilate/" },
+			sum: { visits: 40 },
+		},
 		{ avg: { sampleInterval: 10 }, count: 40, dimensions: { key: "/" }, sum: { visits: 20 } },
 		{ avg: { sampleInterval: 10 }, count: 20, dimensions: { key: "/posts/josephus-problem/" }, sum: { visits: 10 } },
 	],
 };
 
-type Call = { url: string; headers: Headers; query: string; variables: { accountTag: string; filter: Record<string, unknown> } };
+type Call = {
+	url: string;
+	headers: Headers;
+	query: string;
+	variables: { accountTag: string; filter: Record<string, unknown> };
+};
 
 // A stand-in for Cloudflare: records each request and answers with the given function.
 function fake(respond: (call: Call) => Response | Promise<Response>) {
 	const calls: Call[] = [];
 	const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
 		const body = JSON.parse(String(init?.body));
-		const call: Call = { url: String(url), headers: new Headers(init?.headers), query: body.query, variables: body.variables };
+		const call: Call = {
+			url: String(url),
+			headers: new Headers(init?.headers),
+			query: body.query,
+			variables: body.variables,
+		};
 		calls.push(call);
 		return respond(call);
 	}) as typeof fetch;
@@ -84,7 +99,10 @@ test("bots true sends a filter without a bot key", async () => {
 test("a site sends the OR of the exact host and its subdomains", async () => {
 	const { fetchImpl, calls } = fake(rows(SEPTEMBER.totals, SEPTEMBER.paths));
 	report(await run(query({ site: "paulvall.dev" }), CONFIG, fetchImpl));
-	assert.deepEqual(calls[0]!.variables.filter.OR, [{ requestHost: "paulvall.dev" }, { requestHost_like: "%.paulvall.dev" }]);
+	assert.deepEqual(calls[0]!.variables.filter.OR, [
+		{ requestHost: "paulvall.dev" },
+		{ requestHost_like: "%.paulvall.dev" },
+	]);
 });
 
 test("a path with a quote travels unchanged as data, never in the query text", async () => {
@@ -105,10 +123,18 @@ test("the recorded September response gives 580 views, 70 visits, interval 16.57
 	assert.equal(totals!.rows[0]!.visits, 70);
 	assert.equal(totals!.rows[0]!.key, null);
 	assert.equal(Math.round(totals!.rows[0]!.sampleInterval! * 100) / 100, 16.57);
-	assert.deepEqual(paths!.rows.map((row) => [row.key, row.views]), [
-		["/posts/we-need-time-to-assimilate/", 520], ["/", 40], ["/posts/josephus-problem/", 20],
-	]);
-	assert.deepEqual(result.warnings.map((w) => w.code), ["sampled"]);
+	assert.deepEqual(
+		paths!.rows.map((row) => [row.key, row.views]),
+		[
+			["/posts/we-need-time-to-assimilate/", 520],
+			["/", 40],
+			["/posts/josephus-problem/", 20],
+		],
+	);
+	assert.deepEqual(
+		result.warnings.map((w) => w.code),
+		["sampled"],
+	);
 });
 
 test("an interval of 1 everywhere is exact and carries no warning", async () => {
@@ -133,22 +159,69 @@ test("an interval of 100 gives a coarse_sample warning", async () => {
 	const coarse = [{ avg: { sampleInterval: 100 }, count: 200, sum: { visits: 100 } }];
 	const { fetchImpl } = fake(rows(coarse, []));
 	const result = report(await run(query(), CONFIG, fetchImpl));
-	assert.deepEqual(result.warnings.map((w) => w.code), ["sampled", "coarse_sample"]);
+	assert.deepEqual(
+		result.warnings.map((w) => w.code),
+		["sampled", "coarse_sample"],
+	);
 });
 
 const FAILURES: Array<[string, () => Response | never, Failure["code"]]> = [
-	["HTTP 401 for an unknown token", () => Response.json(
-		{ success: false, errors: [{ code: 10000, message: "Authentication error" }], messages: [], result: null }, { status: 401 }), "auth"],
-	["HTTP 400 for a malformed token", () => Response.json(
-		{ success: false, errors: [{ code: 9106, message: "Authentication failed (status: 400)" }], messages: [], result: null }, { status: 400 }), "auth"],
-	["GraphQL authz for a wrong account tag", () => Response.json(
-		{ data: null, errors: [{ message: "Account not found", path: null, extensions: { code: "authz" } }] }), "auth"],
-	["GraphQL quota for an old range", () => Response.json({ data: null, errors: [{
-		message: "account \"x\" cannot request data older than 26w2d, but your query requests data from 40w6d ago",
-		path: ["viewer", "accounts", "0", "s0"], extensions: { code: "quota" } }] }), "range_unreachable"],
+	[
+		"HTTP 401 for an unknown token",
+		() =>
+			Response.json(
+				{ success: false, errors: [{ code: 10000, message: "Authentication error" }], messages: [], result: null },
+				{ status: 401 },
+			),
+		"auth",
+	],
+	[
+		"HTTP 400 for a malformed token",
+		() =>
+			Response.json(
+				{
+					success: false,
+					errors: [{ code: 9106, message: "Authentication failed (status: 400)" }],
+					messages: [],
+					result: null,
+				},
+				{ status: 400 },
+			),
+		"auth",
+	],
+	[
+		"GraphQL authz for a wrong account tag",
+		() =>
+			Response.json({
+				data: null,
+				errors: [{ message: "Account not found", path: null, extensions: { code: "authz" } }],
+			}),
+		"auth",
+	],
+	[
+		"GraphQL quota for an old range",
+		() =>
+			Response.json({
+				data: null,
+				errors: [
+					{
+						message: 'account "x" cannot request data older than 26w2d, but your query requests data from 40w6d ago',
+						path: ["viewer", "accounts", "0", "s0"],
+						extensions: { code: "quota" },
+					},
+				],
+			}),
+		"range_unreachable",
+	],
 	["a body without data", () => Response.json({ errors: null }), "api"],
 	["a body that is not JSON", () => new Response("<html>bad gateway</html>", { status: 502 }), "api"],
-	["a thrown fetch", () => { throw new TypeError("fetch failed"); }, "network"],
+	[
+		"a thrown fetch",
+		() => {
+			throw new TypeError("fetch failed");
+		},
+		"network",
+	],
 ];
 
 for (const [name, respond, code] of FAILURES) {
@@ -190,7 +263,10 @@ test("with no token in the environment and no file, loadConfig fails with auth a
 test("loadConfig fills a missing variable from the file and lets the environment win", () => {
 	const home = configHome("CLOUDFLARE_API_TOKEN=from-file\nCLOUDFLARE_ACCOUNT_ID=acct-from-file\n");
 	assert.deepEqual(loadConfig({ XDG_CONFIG_HOME: home }), { token: "from-file", accountTag: "acct-from-file" });
-	assert.deepEqual(loadConfig({ XDG_CONFIG_HOME: home, CLOUDFLARE_API_TOKEN: "from-env" }), { token: "from-env", accountTag: "acct-from-file" });
+	assert.deepEqual(loadConfig({ XDG_CONFIG_HOME: home, CLOUDFLARE_API_TOKEN: "from-env" }), {
+		token: "from-env",
+		accountTag: "acct-from-file",
+	});
 });
 
 test("a missing account id fails with auth and names CLOUDFLARE_ACCOUNT_ID", () => {
