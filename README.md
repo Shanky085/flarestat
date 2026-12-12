@@ -1,3 +1,5 @@
+![flarestat: page views from the terminal, for you and your agents](./.github/assets/banner.svg)
+
 # flarestat
 
 `flarestat` reads page views and visits for a Cloudflare Web Analytics site from the GraphQL Analytics API. It prints a plain table for a person and one JSON document for a coding agent. It labels every number as exact or sampled, and it refuses a range that Cloudflare no longer holds instead of printing zero.
