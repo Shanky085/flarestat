@@ -1,5 +1,5 @@
 {
-  "name": "cfwa",
+  "name": "flarestat",
   "version": "0.0.0",
   "description": "Read Cloudflare Web Analytics from the terminal",
   "private": true,
@@ -20,6 +20,6 @@
     "@bomb.sh/router": "0.8.1"
   },
   "bin": {
-    "cfwa": "src/cli.ts"
+    "flarestat": "src/cli.ts"
   }
 }

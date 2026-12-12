@@ -33,7 +33,7 @@ function table(section: SectionResult): string[] {
 export function formatReport(command: string, report: Report): string {
 	const { query } = report;
 	const lines = [
-		`cfwa ${command}  ${instant(query.range.from)} to ${instant(query.range.to)} UTC  site: ${query.site ?? "all"}  bots: ${query.bots ? "included" : "excluded"}`,
+		`flarestat ${command}  ${instant(query.range.from)} to ${instant(query.range.to)} UTC  site: ${query.site ?? "all"}  bots: ${query.bots ? "included" : "excluded"}`,
 	];
 	for (const section of report.sections) {
 		lines.push("");

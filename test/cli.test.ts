@@ -7,7 +7,7 @@ import { main } from "../src/cli.ts";
 
 const NOW = new Date("2026-12-12T10:00:00.000Z");
 // An empty config home, so the operator's real file never leaks into a test.
-const ENV = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "cfwa-cli-")), CLOUDFLARE_API_TOKEN: "test-token", CLOUDFLARE_ACCOUNT_ID: "account-tag-under-test" };
+const ENV = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), "flarestat-cli-")), CLOUDFLARE_API_TOKEN: "test-token", CLOUDFLARE_ACCOUNT_ID: "account-tag-under-test" };
 
 const row = (views: number, visits: number, sampleInterval: number, key?: string) =>
 	({ count: views, sum: { visits }, avg: { sampleInterval }, ...(key === undefined ? {} : { dimensions: { key } }) });
@@ -148,7 +148,7 @@ test("page with an empty response returns 0 and ends with the exact-path hint", 
 	const { fetchImpl } = fake([[], [], [], []]);
 	const out = await main(["page", "/posts/we-need-time-to-assimilate"], ENV, fetchImpl, NOW);
 	assert.equal(out.status, 0);
-	assert.match(out.stdout, /hint: .*must match exactly, including a trailing slash.*cfwa top paths/);
+	assert.match(out.stdout, /hint: .*must match exactly, including a trailing slash.*flarestat top paths/);
 	assert.match(out.stdout, /hint: .*\n$/);
 });
 

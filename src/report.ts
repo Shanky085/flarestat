@@ -1,7 +1,7 @@
 // Each command is one base query plus a list of sections. A new command is a row here, not new query code.
 import { ALL_ROWS, type Dimension, type Range, type Report, type Row, type Section } from "./query.ts";
 
-// The dimensions that `cfwa top` accepts, by the plural word a person types.
+// The dimensions that `flarestat top` accepts, by the plural word a person types.
 export const TOP_DIMENSIONS = {
 	paths: "path", referrers: "referrer", countries: "country", devices: "device", browsers: "browser",
 } as const satisfies Record<string, Dimension>;
@@ -51,11 +51,11 @@ export function emptyHint(command: Command): string {
 	switch (command.name) {
 		case "page":
 			return `No page views matched the path ${command.path} exactly. The path must match exactly, including a trailing slash. `
-				+ "Run cfwa top paths to see the recorded paths.";
+				+ "Run flarestat top paths to see the recorded paths.";
 		case "sites":
 			return "Try a wider range with --days or --from.";
 		default:
-			return "Check the range and --site. Run cfwa sites to see the hosts that send data.";
+			return "Check the range and --site. Run flarestat sites to see the hosts that send data.";
 	}
 }
 

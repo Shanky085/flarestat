@@ -1,4 +1,4 @@
-// Live checks against the real API. Run with CFWA_LIVE=1. The token comes from loadConfig, never from argv.
+// Live checks against the real API. Run with FLARESTAT_LIVE=1. The token comes from loadConfig, never from argv.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { loadConfig, run, type Config } from "../src/cloudflare.ts";
 import { isFailure, parseRange, type Failure, type Query, type Report, type Section } from "../src/query.ts";
 
-const live = process.env.CFWA_LIVE === "1";
+const live = process.env.FLARESTAT_LIVE === "1";
 const PROBE = join(import.meta.dirname, "..", "scripts", "probe.sh");
 
 function config(): Config {
@@ -68,7 +68,7 @@ test("live: totals for the 7 days that end at the current hour equal the raw pro
 	};
 	let runs = [await once()];
 	if (runs[0]!.tool !== runs[0]!.probe) runs.push(await once());
-	for (const [i, r] of runs.entries()) t.diagnostic(`run ${i + 1} ${from} to ${to}: cfwa "${r.tool}", probe "${r.probe}"`);
+	for (const [i, r] of runs.entries()) t.diagnostic(`run ${i + 1} ${from} to ${to}: flarestat "${r.tool}", probe "${r.probe}"`);
 	const last = runs.at(-1)!;
 	assert.equal(last.tool, last.probe);
 });

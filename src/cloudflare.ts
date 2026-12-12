@@ -19,7 +19,7 @@ const ACCOUNT = "CLOUDFLARE_ACCOUNT_ID";
 const AUTH_ERROR_CODES = new Set([9106, 9109, 10000]);
 
 export function envFilePath(env: Env): string {
-	return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "cf-web-analytics", ".env");
+	return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config"), "flarestat", ".env");
 }
 
 // A variable in the environment wins. The file fills only the variables that are missing.

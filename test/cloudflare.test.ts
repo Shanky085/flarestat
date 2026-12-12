@@ -168,12 +168,12 @@ test("the request carries the token in the Authorization header", async () => {
 	assert.equal(JSON.stringify(calls[0]!.variables).includes(TOKEN), false);
 });
 
-// An XDG_CONFIG_HOME in a temporary directory, with an optional cf-web-analytics/.env inside.
+// An XDG_CONFIG_HOME in a temporary directory, with an optional flarestat/.env inside.
 function configHome(envFile?: string): string {
-	const dir = mkdtempSync(join(tmpdir(), "cfwa-test-"));
+	const dir = mkdtempSync(join(tmpdir(), "flarestat-test-"));
 	if (envFile !== undefined) {
-		mkdirSync(join(dir, "cf-web-analytics"));
-		writeFileSync(join(dir, "cf-web-analytics", ".env"), envFile);
+		mkdirSync(join(dir, "flarestat"));
+		writeFileSync(join(dir, "flarestat", ".env"), envFile);
 	}
 	return dir;
 }
@@ -184,7 +184,7 @@ test("with no token in the environment and no file, loadConfig fails with auth a
 	assert.ok(isFailure(result));
 	assert.equal(result.code, "auth");
 	assert.match(result.message, /CLOUDFLARE_API_TOKEN/);
-	assert.match(result.hint ?? "", new RegExp(join(home, "cf-web-analytics", ".env")));
+	assert.match(result.hint ?? "", new RegExp(join(home, "flarestat", ".env")));
 });
 
 test("loadConfig fills a missing variable from the file and lets the environment win", () => {

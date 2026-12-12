@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Raw reference probe: one GraphQL request with curl, no cfwa code involved.
+# Raw reference probe: one GraphQL request with curl, no flarestat code involved.
 # Usage: scripts/probe.sh <from> <to> [graphql-dimension]
 # Prints one line per row: key, views, visits, interval. The totals row has the key "-".
 # Bots are excluded and the whole account is covered, as in the dashboard.
@@ -15,7 +15,7 @@ instant='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|
 
 # A variable already in the environment wins. The file fills only what is missing.
 token=${CLOUDFLARE_API_TOKEN-} account=${CLOUDFLARE_ACCOUNT_ID-}
-env_file="${XDG_CONFIG_HOME:-$HOME/.config}/cf-web-analytics/.env"
+env_file="${XDG_CONFIG_HOME:-$HOME/.config}/flarestat/.env"
 if [[ -z $token || -z $account ]] && [[ -f $env_file ]]; then
   . "$env_file"
   token=${token:-${CLOUDFLARE_API_TOKEN-}} account=${account:-${CLOUDFLARE_ACCOUNT_ID-}}

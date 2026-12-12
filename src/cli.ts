@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The cfwa entry point: argv in, text and an exit status out.
+// The flarestat entry point: argv in, text and an exit status out.
 import process from "node:process";
 import {
 	argument, command, description, extend, name, option, parse, printErrors, printHelp, printVersion, route, schema, toggle, version,
@@ -24,7 +24,7 @@ function standard<T>(check: (value: unknown) => T | Error): StandardSchemaV1<unk
 	return {
 		"~standard": {
 			version: 1,
-			vendor: "cfwa",
+			vendor: "flarestat",
 			validate: (value) => {
 				const result = check(value);
 				return result instanceof Error ? { issues: [{ message: result.message }] } : { value: result };
@@ -73,9 +73,9 @@ const shared = extend(
 );
 
 export const app = route(
-	name("cfwa"),
+	name("flarestat"),
 	description("Read Cloudflare Web Analytics page views and visits. Reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID "
-		+ "from the environment, or from ~/.config/cf-web-analytics/.env."),
+		+ "from the environment, or from ~/.config/flarestat/.env."),
 	version("0.0.0"),
 	command(name("summary"), description("Totals, and the top 5 paths, referrers, and countries."), shared),
 	command(
@@ -112,9 +112,9 @@ const wantsJson = (argv: string[]) => argv.lastIndexOf("--json") > argv.lastInde
 export async function main(argv: string[], env: Env, fetchImpl: typeof fetch, now: Date): Promise<Output> {
 	const result = parse(app, { argv });
 	if (!result.ok) {
-		// A bare cfwa asks for nothing, so it gets the help.
+		// A bare flarestat asks for nothing, so it gets the help.
 		if (result.code === "method-not-allowed" && result.route === "/") return main(["--help"], env, fetchImpl, now);
-		return failed({ code: "usage", message: printErrors(result), hint: "Run cfwa --help to see the commands and options." }, wantsJson(argv));
+		return failed({ code: "usage", message: printErrors(result), hint: "Run flarestat --help to see the commands and options." }, wantsJson(argv));
 	}
 	if (result.method === "help") return { status: 0, stdout: `${printHelp(result)}\n`, stderr: "" };
 	if (result.method === "version") return { status: 0, stdout: `${printVersion(result)}\n`, stderr: "" };
