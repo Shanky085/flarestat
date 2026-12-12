@@ -1,0 +1,47 @@
+name: Bug report
+description: Something flarestat does is wrong or broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste your API token, your account id, or the contents of `~/.config/flarestat/.env`. Replace them with `<redacted>`.
+  - type: input
+    id: version
+    attributes:
+      label: flarestat version
+      description: The first line of `flarestat --help`.
+      placeholder: flarestat 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version and OS
+      placeholder: Node 24.12.0, macOS 26
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      render: sh
+      placeholder: flarestat top referrers --days 30 --json
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output, and the exit status from `echo $?`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If you compared against the Cloudflare dashboard, give the dashboard numbers and its date range.
+    validations:
+      required: true
