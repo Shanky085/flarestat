@@ -1,6 +1,6 @@
 // Renders a Report or a Failure as plain text for a person or as one JSON document for an agent.
 // No colour, and no escape sequences, even when a path or an API message carries control characters.
-import type { Failure, Report, Row, SectionResult } from "./query.ts";
+import type { Failure, Report, Row, SectionResult, UnknownRow } from "./query.ts";
 
 const hex = (char: string) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
 // C0 controls except the newline, DEL, and the C1 controls, which some terminals read as CSI.
@@ -16,9 +16,9 @@ function samplingWords(section: SectionResult): string {
 }
 
 // The interval of the section as a whole: total views over the number of recorded events.
-function recordedInterval(rows: Row[]): number {
-	const views = rows.reduce((sum, row) => sum + row.views, 0);
-	const recorded = rows.reduce((sum, row) => sum + row.views / (row.sampleInterval ?? 1), 0);
+function recordedInterval(rows: (Row | UnknownRow)[]): number {
+	const views = rows.reduce((sum, row) => sum + (row.views ?? 0), 0);
+	const recorded = rows.reduce((sum, row) => sum + (row.views ?? 0) / (row.sampleInterval ?? 1), 0);
 	return recorded === 0 ? 1 : views / recorded;
 }
 
@@ -26,8 +26,8 @@ function table(section: SectionResult): string[] {
 	const header = [section.name, "views", "visits"];
 	const body = section.rows.map((row) => [
 		row.key === null || row.key === "" ? "(none)" : row.key,
-		String(row.views),
-		String(row.visits),
+		String(row.views ?? "unknown"),
+		String(row.visits ?? "unknown"),
 	]);
 	const widths = header.map((cell, i) => Math.max(cell.length, ...body.map((r) => r[i]!.length)));
 	const line = (cells: string[]) =>

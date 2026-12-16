@@ -58,13 +58,13 @@ paths               views  visits    sampled, about 1 in 17 page views recorded
 
 ## Commands
 
-| Command                                 | Output                                                                       |
-| --------------------------------------- | ---------------------------------------------------------------------------- |
-| `flarestat summary`                     | Totals, and the top 5 paths, referrers, and countries.                       |
-| `flarestat views [--by day\|week]`      | Totals, and one row per UTC day or ISO week. Days with no page views show 0. |
-| `flarestat top <dimension> [--limit N]` | Totals, and the top values of one dimension. The default limit is 10.        |
-| `flarestat page <path>`                 | Totals, views per day, and the top 10 referrers and countries for one path.  |
-| `flarestat sites`                       | Totals, and the top 50 hosts that send data.                                 |
+| Command                                 | Output                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `flarestat summary`                     | Totals, and the top 5 paths, referrers, and countries.                      |
+| `flarestat views [--by day\|week]`      | Totals, and one row per UTC day or ISO week.                                |
+| `flarestat top <dimension> [--limit N]` | Totals, and the top values of one dimension. The default limit is 10.       |
+| `flarestat page <path>`                 | Totals, views per day, and the top 10 referrers and countries for one path. |
+| `flarestat sites`                       | Totals, and the top 50 hosts that send data.                                |
 
 The dimensions for `flarestat top` are `paths`, `referrers`, `countries`, `devices`, and `browsers`. A week in `flarestat views --by week` starts on Monday, and its key is the date of that Monday.
 
@@ -131,7 +131,8 @@ With `--json`, stdout holds exactly one JSON document on one line, and stderr is
 - `range` is half-open. It includes `from` and excludes `to`.
 - The first section is always `totals`, with `groupBy` equal to `null` and at most one row.
 - `sampling` is `exact` when every row has `sampleInterval` 1, `sampled` otherwise, and `none` when the API returned no rows.
-- `sampleInterval` is the number of page views that each recorded event stands for. It is `null` on a day that `flarestat views` filled with zeros.
+- `sampleInterval` is the number of page views that each recorded event stands for. It is `null` on a row that `flarestat views` filled in because the API returned nothing for it.
+- In `flarestat views --by day`, a day with no rows has `views` and `visits` equal to 0 when the data is exact, and `null` when it is sampled. `null` means unknown: the sample can miss a day that had traffic. The table prints `unknown`. A week with no rows still shows 0 in `--by week`.
 - `warnings` holds zero or more of `sampled`, `coarse_sample`, and `no_rows`.
 
 A failure looks like this:

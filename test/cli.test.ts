@@ -239,19 +239,35 @@ for (const argv of [["summary"], ["top", "paths"], ["page", "/"], ["sites"]]) {
 }
 
 // The rows of the date table, as [key, views, visits].
+const cell = (text: string | undefined) => (text === "unknown" ? text : Number(text));
 const dateRows = (stdout: string) =>
-	[...stdout.matchAll(/^(\d{4}-\d{2}-\d{2})\s+(\d+)\s+(\d+)$/gm)].map((m) => [m[1], Number(m[2]), Number(m[3])]);
+	[...stdout.matchAll(/^(\d{4}-\d{2}-\d{2})\s+(\d+|unknown)\s+(\d+|unknown)$/gm)].map((m) => [
+		m[1],
+		cell(m[2]),
+		cell(m[3]),
+	]);
 
-test("views fills the days the API omitted with zeros, in date order", async () => {
+test("views prints the days a sample omitted as unknown, in date order", async () => {
 	const { fetchImpl } = fake([[row(20, 20, 10)], [row(10, 10, 10, "2026-10-13"), row(10, 10, 10, "2026-10-17")]]);
 	const out = await main(["views", "--from", "2026-10-13", "--to", "2026-10-17"], ENV, fetchImpl, NOW);
 	assert.equal(out.status, 0);
 	assert.deepEqual(dateRows(out.stdout), [
 		["2026-10-13", 10, 10],
-		["2026-10-14", 0, 0],
-		["2026-10-15", 0, 0],
-		["2026-10-16", 0, 0],
+		["2026-10-14", "unknown", "unknown"],
+		["2026-10-15", "unknown", "unknown"],
+		["2026-10-16", "unknown", "unknown"],
 		["2026-10-17", 10, 10],
+	]);
+});
+
+test("views prints the days exact data omitted as 0", async () => {
+	const { fetchImpl } = fake([[row(5, 4, 1)], [row(3, 2, 1, "2026-12-08"), row(2, 2, 1, "2026-12-10")]]);
+	const out = await main(["views", "--from", "2026-12-08", "--to", "2026-12-10"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-12-08", 3, 2],
+		["2026-12-09", 0, 0],
+		["2026-12-10", 2, 2],
 	]);
 });
 
@@ -338,14 +354,33 @@ test("summary --json carries the recorded totals, the sampling, and the sampled 
 	);
 });
 
-test("a zero-filled day has a null interval in --json", async () => {
+test("--json gives a day the sample omitted null views and visits", async () => {
 	const { doc } = await json(
 		["views", "--from", "2026-10-13", "--to", "2026-10-14"],
 		[[row(10, 10, 10)], [row(10, 10, 10, "2026-10-13")]],
 	);
 	assert.deepEqual(doc.sections[1].rows, [
 		{ key: "2026-10-13", views: 10, visits: 10, sampleInterval: 10 },
-		{ key: "2026-10-14", views: 0, visits: 0, sampleInterval: null },
+		{ key: "2026-10-14", views: null, visits: null, sampleInterval: null },
+	]);
+});
+
+test("--json gives a day exact data omitted 0 views and visits", async () => {
+	const { doc } = await json(
+		["views", "--from", "2026-12-08", "--to", "2026-12-09"],
+		[[row(3, 2, 1)], [row(3, 2, 1, "2026-12-08")]],
+	);
+	assert.deepEqual(doc.sections[1].rows, [
+		{ key: "2026-12-08", views: 3, visits: 2, sampleInterval: 1 },
+		{ key: "2026-12-09", views: 0, visits: 0, sampleInterval: null },
+	]);
+});
+
+test("--json gives every day null views and visits when the API returned no rows", async () => {
+	const { doc } = await json(["views", "--from", "2026-10-13", "--to", "2026-10-14"], [[], []]);
+	assert.deepEqual(doc.sections[1].rows, [
+		{ key: "2026-10-13", views: null, visits: null, sampleInterval: null },
+		{ key: "2026-10-14", views: null, visits: null, sampleInterval: null },
 	]);
 });
 

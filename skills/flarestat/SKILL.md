@@ -12,7 +12,7 @@ Always pass `--json`. Stdout is one JSON document. Each command accepts `--days 
 | Command                                   | Answers                                                                                  |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `flarestat summary`                       | Totals, and the top 5 paths, referrers, and countries.                                   |
-| `flarestat views --by day` or `--by week` | Page views per UTC day or Monday-based week, with zero days.                             |
+| `flarestat views --by day` or `--by week` | Page views per UTC day or Monday-based week.                                             |
 | `flarestat top <dimension> --limit N`     | Top `paths`, `referrers`, `countries`, `devices`, or `browsers`.                         |
 | `flarestat page <path>`                   | Totals, days, referrers, and countries for one exact path, such as `/blog/hello-world/`. |
 | `flarestat sites`                         | The hosts that send data.                                                                |
@@ -30,6 +30,8 @@ Run each `flarestat` command on its own, with no `;`, `&&`, pipe, or `echo`. The
 Before you quote a number:
 
 - Check `sampling` on each section. For `sampled`, say the number is an estimate from a sample.
+- A day with `views` equal to `null` is unknown, not zero. If it is within the last week, query it alone to get the exact count.
+- With `--by week`, 0 can also mean unknown when `sampling` is not `exact`.
 - A `no_rows` warning means unknown, not zero. Report zero only when a retry a few minutes later also returns no rows.
 - A `page` result with no rows usually means the path did not match exactly. Check the trailing slash with `flarestat top paths`.
 - A visit is a page view whose referrer is another site. Views referred by the site itself have 0 visits.
