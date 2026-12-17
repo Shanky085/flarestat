@@ -33,7 +33,7 @@ export type Query = {
 };
 
 export type Row = { key: string | null; views: number; visits: number; sampleInterval: number | null };
-// A day with no rows in a sample. It may have had traffic, so it is never 0.
+// A day or week with no rows in a sample. It may have had traffic, so it is never 0.
 export type UnknownRow = { key: string; views: null; visits: null; sampleInterval: null };
 export type Sampling = "exact" | "sampled" | "none";
 export type SectionResult = { name: string; groupBy: Dimension | null; sampling: Sampling; rows: (Row | UnknownRow)[] };

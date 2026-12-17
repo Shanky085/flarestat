@@ -131,7 +131,7 @@ export const app = route(
 	command(name("summary"), description("Totals, and the top 5 paths, referrers, and countries."), shared),
 	command(
 		name("views"),
-		description("Totals, and one row per UTC day or ISO week. A sampled day with no rows is unknown."),
+		description("Totals, and one row per UTC day or ISO week. A sampled day or week with no rows is unknown."),
 		option(
 			name("by"),
 			description("Group rows by day or week. Weeks start on Monday. The default is day."),

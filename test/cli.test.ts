@@ -297,6 +297,25 @@ test("a range that starts on a Wednesday puts its first days under the Monday be
 	]);
 });
 
+test("--by week prints a week with no rows in a sample as unknown, and keeps the sum of a partly empty week", async () => {
+	const { fetchImpl } = fake([[row(30, 30, 10)], [row(20, 20, 10, "2026-07-01"), row(10, 10, 10, "2026-07-03")]]);
+	const out = await main(["views", "--by", "week", "--from", "2026-06-22", "--to", "2026-07-05"], ENV, fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-06-22", "unknown", "unknown"],
+		["2026-06-29", 30, 30],
+	]);
+});
+
+test("--by week prints a week with no rows in exact data as 0", async () => {
+	const { fetchImpl } = fake([[row(3, 2, 1)], [row(3, 2, 1, "2026-12-09")]]);
+	const out = await main(["views", "--by", "week", "--from", "2026-12-05", "--to", "2026-12-10"], ENV, fetchImpl, NOW);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-11-30", 0, 0],
+		["2026-12-07", 3, 2],
+	]);
+});
+
 test("--by month returns 2 and sends nothing", async () => {
 	const { fetchImpl, calls } = fake();
 	const out = await main(["views", "--by", "month"], ENV, fetchImpl, NOW);
@@ -381,6 +400,17 @@ test("--json gives every day null views and visits when the API returned no rows
 	assert.deepEqual(doc.sections[1].rows, [
 		{ key: "2026-10-13", views: null, visits: null, sampleInterval: null },
 		{ key: "2026-10-14", views: null, visits: null, sampleInterval: null },
+	]);
+});
+
+test("--by week --json gives a week the sample omitted null views and visits", async () => {
+	const { doc } = await json(
+		["views", "--by", "week", "--from", "2026-06-22", "--to", "2026-07-05"],
+		[[row(20, 20, 10)], [row(20, 20, 10, "2026-07-01")]],
+	);
+	assert.deepEqual(doc.sections[1].rows, [
+		{ key: "2026-06-22", views: null, visits: null, sampleInterval: null },
+		{ key: "2026-06-29", views: 20, visits: 20, sampleInterval: 10 },
 	]);
 });
 

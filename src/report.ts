@@ -93,23 +93,23 @@ export function fillDays({ rows, sampling }: SectionResult, range: Range): (Row 
 
 // Groups filled days into weeks that start on Monday in UTC, keyed by the Monday's date. The interval is total
 // views over the recorded events, the same rule that merges chunks.
-export function toWeeks(days: (Row | UnknownRow)[]): Row[] {
-	const weeks = new Map<string, { views: number; visits: number; recorded: number }>();
+export function toWeeks(days: (Row | UnknownRow)[]): (Row | UnknownRow)[] {
+	const weeks = new Map<string, { views: number; visits: number; recorded: number; known: boolean }>();
 	for (const day of days) {
 		const time = Date.parse(`${day.key}T00:00:00.000Z`);
 		const monday = dayKey(time - ((new Date(time).getUTCDay() + 6) % 7) * DAY_MS);
-		const week = weeks.get(monday) ?? { views: 0, visits: 0, recorded: 0 };
+		const week = weeks.get(monday) ?? { views: 0, visits: 0, recorded: 0, known: false };
+		week.known ||= day.views !== null;
 		week.views += day.views ?? 0;
 		week.visits += day.visits ?? 0;
 		week.recorded += day.sampleInterval === null ? 0 : day.views / day.sampleInterval;
 		weeks.set(monday, week);
 	}
-	return [...weeks].map(([key, week]) => ({
-		key,
-		views: week.views,
-		visits: week.visits,
-		sampleInterval: week.recorded === 0 ? null : week.views / week.recorded,
-	}));
+	return [...weeks].map(([key, { views, visits, recorded, known }]) =>
+		known
+			? { key, views, visits, sampleInterval: recorded === 0 ? null : views / recorded }
+			: { key, views: null, visits: null, sampleInterval: null },
+	);
 }
 
 // The views command's date section, with the omitted days filled and grouped by the period.
