@@ -112,7 +112,7 @@ export function toWeeks(days: (Row | UnknownRow)[]): (Row | UnknownRow)[] {
 	);
 }
 
-// The views command's date section, with the omitted days filled and grouped by the period.
+// The date section, if the report has one, with the omitted days filled and grouped by the period.
 export function byPeriod(report: Report, by: Period): Report {
 	const sections = report.sections.map((section) => {
 		if (section.groupBy !== "date") return section;

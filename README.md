@@ -131,8 +131,8 @@ With `--json`, stdout holds exactly one JSON document on one line, and stderr is
 - `range` is half-open. It includes `from` and excludes `to`.
 - The first section is always `totals`, with `groupBy` equal to `null` and at most one row.
 - `sampling` is `exact` when every row has `sampleInterval` 1, `sampled` otherwise, and `none` when the API returned no rows.
-- `sampleInterval` is the number of page views that each recorded event stands for. It is `null` on a row that `flarestat views` filled in because the API returned nothing for it.
-- In `flarestat views`, a day or week with no rows has `views` and `visits` equal to 0 when the data is exact, and `null` when it is sampled. `null` means unknown: the sample can miss a day or week that had traffic. The table prints `unknown`.
+- `sampleInterval` is the number of page views that each recorded event stands for. It is `null` on a row that `flarestat views` or `flarestat page` filled in because the API returned nothing for it.
+- In `flarestat views` and `flarestat page`, a day or week with no rows has `views` and `visits` equal to 0 when the data is exact, and `null` when it is sampled. `null` means unknown: the sample can miss a day or week that had traffic. The table prints `unknown`.
 - `warnings` holds zero or more of `sampled`, `coarse_sample`, and `no_rows`.
 
 A failure looks like this:

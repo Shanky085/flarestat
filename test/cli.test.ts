@@ -316,6 +316,23 @@ test("--by week prints a week with no rows in exact data as 0", async () => {
 	]);
 });
 
+test("page lists every day in the range: unknown when a sample omitted it, 0 when exact data did", async () => {
+	const sampled = fake([[row(20, 20, 10)], [row(20, 20, 10, "2026-12-03")], [], []]);
+	const out = await main(["page", "/", "--from", "2026-12-02", "--to", "2026-12-04"], ENV, sampled.fetchImpl, NOW);
+	assert.equal(out.status, 0);
+	assert.deepEqual(dateRows(out.stdout), [
+		["2026-12-02", "unknown", "unknown"],
+		["2026-12-03", 20, 20],
+		["2026-12-04", "unknown", "unknown"],
+	]);
+	const exact = fake([[row(2, 2, 1)], [row(2, 2, 1, "2026-12-09")], [], []]);
+	const quiet = await main(["page", "/", "--from", "2026-12-08", "--to", "2026-12-09"], ENV, exact.fetchImpl, NOW);
+	assert.deepEqual(dateRows(quiet.stdout), [
+		["2026-12-08", 0, 0],
+		["2026-12-09", 2, 2],
+	]);
+});
+
 test("--by month returns 2 and sends nothing", async () => {
 	const { fetchImpl, calls } = fake();
 	const out = await main(["views", "--by", "month"], ENV, fetchImpl, NOW);
@@ -412,6 +429,21 @@ test("--by week --json gives a week the sample omitted null views and visits", a
 		{ key: "2026-06-22", views: null, visits: null, sampleInterval: null },
 		{ key: "2026-06-29", views: 20, visits: 20, sampleInterval: 10 },
 	]);
+});
+
+test("page --json has one row per day and leaves the referrers and countries as returned", async () => {
+	const { doc } = await json(
+		["page", "/", "--from", "2026-12-02", "--to", "2026-12-03"],
+		[[row(20, 20, 10)], [row(20, 20, 10, "2026-12-03")], [row(20, 20, 10, "go.bsky.app")], [row(20, 20, 10, "US")]],
+	);
+	assert.deepEqual(doc.sections[1].rows, [
+		{ key: "2026-12-02", views: null, visits: null, sampleInterval: null },
+		{ key: "2026-12-03", views: 20, visits: 20, sampleInterval: 10 },
+	]);
+	assert.deepEqual(
+		doc.sections.slice(2).map((s: { rows: { key: string }[] }) => s.rows.map((r) => r.key)),
+		[["go.bsky.app"], ["US"]],
+	);
 });
 
 // The design table: the five failure codes and their exit statuses.

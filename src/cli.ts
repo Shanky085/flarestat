@@ -148,7 +148,7 @@ export const app = route(
 	),
 	command(
 		name("page"),
-		description("Totals, views per day, and the top 10 referrers and countries for one path."),
+		description("Totals, views for every day, and the top 10 referrers and countries for one path."),
 		argument(
 			name("path"),
 			description("The exact request path, including any trailing slash, such as /blog/hello-world/."),
@@ -191,7 +191,8 @@ export async function main(argv: string[], env: Env, fetchImpl: typeof fetch, no
 	const path = cmd.name === "page" ? cmd.path : null;
 	const report = await run({ range, site: site ?? null, path, bots, sections: sectionsFor(cmd) }, config, fetchImpl);
 	if (isFailure(report)) return failed(report, json);
-	const shaped = cmd.name === "views" ? byPeriod(report, cmd.by) : report;
+	// Only views and page have a date section. Both list every day of the range, and views can group them by week.
+	const shaped = byPeriod(report, cmd.name === "views" ? cmd.by : "day");
 	if (json) return { status: 0, stdout: jsonReport(cmd.name, shaped), stderr: "" };
 	const empty = shaped.sections[0]?.rows.length === 0;
 	return { status: 0, stdout: formatReport(cmd.name, shaped) + (empty ? `hint: ${emptyHint(cmd)}\n` : ""), stderr: "" };
